@@ -27,9 +27,23 @@ _ROLE_DISPLAY = {
     "admin": "Admin",
 }
 
-# A missing secret means sessions are invalidated by a restart. Deployment must
-# set DNYANAI_SESSION_SECRET as a Space secret for stable sessions.
-_SECRET = os.getenv("DNYANAI_SESSION_SECRET", "").strip() or secrets.token_urlsafe(48)
+# A missing secret means sessions are invalidated by a restart. Deployments must
+# set DNYANAI_SESSION_SECRET explicitly; only local development/test runs may
+# fall back to an ephemeral key.
+_DEV_ENVIRONMENTS = {"dev", "development", "local", "test", "testing"}
+_CONFIGURED_SECRET = os.getenv("DNYANAI_SESSION_SECRET", "").strip()
+_PORTAL_ENV = os.getenv("PORTAL_ENV", "").strip().lower()
+
+if _CONFIGURED_SECRET:
+    _SECRET = _CONFIGURED_SECRET
+elif _PORTAL_ENV in _DEV_ENVIRONMENTS:
+    _SECRET = secrets.token_urlsafe(48)
+else:
+    raise RuntimeError(
+        "DNYANAI_SESSION_SECRET is required. Set it to a stable random value; "
+        "otherwise sessions are invalidated on every restart. "
+        "For local development, set PORTAL_ENV=dev."
+    )
 
 
 @dataclass(frozen=True, slots=True)
