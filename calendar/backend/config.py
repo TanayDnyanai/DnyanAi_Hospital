@@ -105,6 +105,16 @@ CORS_ORIGINS = [
     if origin.strip()
 ]
 
+# --- Authentication -------------------------------------------------------
+
+# "demo" keeps the original X-Role switcher. "jwt" requires a verified
+# MediNexa token and ignores browser-supplied role/doctor headers.
+AUTH_MODE = os.getenv("AUTH_MODE", "demo").strip().lower()
+JWT_SECRET = os.getenv("JWT_SECRET", "").strip()
+JWT_ISSUER = os.getenv("JWT_ISSUER", "").strip() or None
+JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "").strip() or None
+MEDINEXA_ORIGIN = os.getenv("MEDINEXA_ORIGIN", "").strip() or None
+
 ROLES = ("patient", "receptionist", "doctor", "admin")
 STAFF_ROLES = ("receptionist", "admin")
 

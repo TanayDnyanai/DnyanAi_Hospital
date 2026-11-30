@@ -6,8 +6,9 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Install dependencies first so the layer caches across code changes.
-COPY chatbot/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+COPY chatbot/requirements.txt ./chatbot-requirements.txt
+COPY calendar/requirements.txt ./calendar-requirements.txt
+RUN pip install --no-cache-dir -r chatbot-requirements.txt -r calendar-requirements.txt
 
 # The chatbot imports the calendar's canonical schema at runtime, and the
 # portal mounts both apps behind one URL with a toggle.

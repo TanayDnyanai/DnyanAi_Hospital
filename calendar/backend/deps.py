@@ -1,48 +1,29 @@
-"""Request-scoped role handling.
+"""Request-scoped actor resolution.
 
-The demo role switcher sends ``X-Role`` (and ``X-Doctor-Id`` for the doctor
-role). Real authentication replaces this module later; everything else
-already treats the actor as an opaque identity.
+Demo mode keeps the original ``X-Role`` switcher for local development.
+Integrated mode derives the actor solely from a verified MediNexa JWT; browser
+headers are ignored, so a user cannot grant themselves a role.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from fastapi import Header, HTTPException
 
-from . import config
+from . import auth, config
+from .identity import Actor  # re-exported so existing routers keep working
 
-
-@dataclass(slots=True)
-class Actor:
-    role: str
-    doctor_id: str | None = None
-    name: str = ""
-
-    @property
-    def is_staff(self) -> bool:
-        return self.role in config.STAFF_ROLES
-
-    @property
-    def is_booking_manager(self) -> bool:
-        """Patients and staff can both manage appointments."""
-        return self.role in (*config.STAFF_ROLES, "patient")
-
-    @property
-    def is_admin(self) -> bool:
-        return self.role == "admin"
-
-    @property
-    def label(self) -> str:
-        return self.name or self.role.capitalize()
+__all__ = ["Actor", "get_actor", "require_admin", "require_staff"]
 
 
 def get_actor(
+    authorization: str | None = Header(default=None),
     x_role: str | None = Header(default=None),
     x_doctor_id: str | None = Header(default=None),
     x_actor_name: str | None = Header(default=None),
 ) -> Actor:
+    if config.AUTH_MODE == "jwt":
+        return auth.actor_from_token(auth.bearer_token(authorization))
+
     role = (x_role or "patient").strip().lower()
     if role not in config.ROLES:
         raise HTTPException(

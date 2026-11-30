@@ -107,8 +107,13 @@ export function renderWeek(root, ctx) {
       const active = day.events
         .filter((event) => event.is_active)
         .sort((a, b) => a.start.localeCompare(b.start));
+      const selectedDoctor = ctx.selectedDoctor;
+      const doctorOff = selectedDoctor
+        ? !ctx.doctorWorksOn(selectedDoctor, day.date)
+        : false;
       const classes = ["agenda-day"];
       if (day.is_today) classes.push("today");
+      if (doctorOff) classes.push("doctor-off");
       const clinicLeave = day.holiday?.scope === "CLINIC";
       if (day.is_holiday) classes.push(clinicLeave ? "common-leave" : "holiday");
 
@@ -123,7 +128,9 @@ export function renderWeek(root, ctx) {
           </button>`;
       }).join("");
 
-      const body = items
+      const body = doctorOff
+        ? `<div class="agenda-empty">${escapeHtml(selectedDoctor.full_name)} is off · works ${escapeHtml(ctx.workingDaysText(selectedDoctor))}</div>`
+        : items
         ? items + (active.length > 4
             ? `<div class="agenda-more">+${active.length - 4} more — tap the day to view all</div>` : "")
         : `<div class="agenda-empty">No appointments — tap to book</div>`;
@@ -134,7 +141,7 @@ export function renderWeek(root, ctx) {
               <strong>${weekday}, ${date.getDate()}</strong>
               ${day.holiday ? `<span class="agenda-holiday">${escapeHtml(day.holiday.name)}</span>` : ""}
             </div>
-            <span class="agenda-count">${active.length} booked</span>
+            <span class="agenda-count">${doctorOff ? "Off" : `${active.length} booked`}</span>
           </header>
           <div class="agenda-body">${body}</div>
         </section>`;
@@ -167,17 +174,43 @@ export function renderWeek(root, ctx) {
 
   ctx.axisStart = axisStart;
 
+  const doctorStrip = ctx.selectedDoctor
+    ? `<div class="week-doctor-strip">
+        ${days
+          .map((day) => {
+            const date = parseISO(day.date);
+            const index = (date.getDay() + 6) % 7;
+            const off = !ctx.doctorWorksOn(ctx.selectedDoctor, day.date);
+            const booked = day.counts?.total ?? 0;
+            const free = day.counts?.available ?? 0;
+            return `<button type="button"
+                class="wds-day${day.is_today ? " today" : ""}${off ? " off" : ""}"
+                data-date="${day.date}"
+                title="${escapeHtml(day.date)}">
+              <strong>${WEEKDAYS_SHORT[index]} ${date.getDate()}</strong>
+              <span>${off ? "Off day" : `${booked} booked · ${free} free`}</span>
+            </button>`;
+          })
+          .join("")}
+      </div>`
+    : "";
+
   // ---- header ----------------------------------------------------------
   const dayHeads = days.map((day) => {
     const date = parseISO(day.date);
     const classes = ["week-day-head"];
     if (day.is_today) classes.push("today");
+    const doctorOff = ctx.selectedDoctor
+      ? !ctx.doctorWorksOn(ctx.selectedDoctor, day.date)
+      : false;
+    if (doctorOff) classes.push("doctor-off");
     const commonLeave = day.holiday?.scope === "CLINIC";
     if (day.is_holiday) classes.push(commonLeave ? "common-leave" : "holiday");
     const index = (date.getDay() + 6) % 7;
     return `<div class="${classes.join(" ")}">
         <div class="dow">${WEEKDAYS_SHORT[index]}</div>
         <div class="dnum">${date.getDate()}</div>
+        ${doctorOff ? `<span class="doff">Off</span>` : ""}
         ${day.holiday ? `<span class="hname" title="${escapeHtml(day.holiday.name)}">${escapeHtml(day.holiday.name)}</span>` : ""}
       </div>`;
   }).join("");
@@ -235,15 +268,18 @@ export function renderWeek(root, ctx) {
   }).join("");
 
   root.innerHTML = `
-    <div class="week">
-      <div class="week-head">
-        <div class="corner"></div>
-        ${dayHeads}
-      </div>
-      <div class="week-scroll">
-        <div class="week-body" style="height:${height}px">
-          <div class="time-gutter" style="height:${height}px">${gutter.join("")}</div>
-          ${columns}
+    <div class="week-with-strip">
+      ${doctorStrip}
+      <div class="week">
+        <div class="week-head">
+          <div class="corner"></div>
+          ${dayHeads}
+        </div>
+        <div class="week-scroll">
+          <div class="week-body" style="height:${height}px">
+            <div class="time-gutter" style="height:${height}px">${gutter.join("")}</div>
+            ${columns}
+          </div>
         </div>
       </div>
     </div>`;
@@ -259,10 +295,18 @@ export function renderWeek(root, ctx) {
     });
   });
 
+  root.querySelectorAll(".wds-day").forEach((node) => {
+    node.addEventListener("click", () => ctx.goToDay(node.dataset.date));
+  });
+
   root.querySelectorAll(".slot-hit").forEach((node) => {
     node.addEventListener("click", () => {
       if (!ctx.canBook) return;
-      ctx.openBooking({ date: node.dataset.date, time: node.dataset.time });
+      ctx.openBooking({
+        date: node.dataset.date,
+        time: node.dataset.time,
+        doctorId: ctx.selectedDoctor?.id,
+      });
     });
   });
 

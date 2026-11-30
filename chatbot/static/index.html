@@ -40,35 +40,87 @@
 
     .composer-input::placeholder { color: #94a3b8; }
 
-    /* Phone: the chat owns the whole viewport, so the composer stays visible
-       without scrolling. The live schedule becomes a panel opened from the
-       top-right button instead of sitting below the fold. */
+    /* Doctor search + specialization filter, matching the calendar pattern. */
+    .schedule-doctor-filter { position: relative; }
+    .doctor-filter-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; flex: 0 0 auto;
+      border: 1px solid #cbd5e1; border-radius: 10px;
+      background: #fff; color: #475569; transition: all .15s ease;
+    }
+    .doctor-filter-btn:hover { background: #f1f5f9; color: #0f172a; }
+    .doctor-filter-btn.active {
+      background: #dbeafe; color: #1d4ed8; border-color: #93c5fd;
+    }
+    .doctor-dropdown, .specialty-menu {
+      position: absolute; z-index: 35; top: calc(100% + 4px);
+      max-height: 260px; overflow-y: auto;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, .14); padding: 6px;
+    }
+    .doctor-dropdown { left: 0; right: 0; }
+    .specialty-menu { right: 0; left: auto; min-width: 190px; }
+    .doctor-dropdown[hidden], .specialty-menu[hidden] { display: none !important; }
+    .doctor-dropdown button, .specialty-menu button {
+      display: flex; width: 100%; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; text-align: left;
+      font-size: 12px; font-weight: 600; color: #334155;
+    }
+    .doctor-dropdown button:hover, .specialty-menu button:hover { background: #f1f5f9; }
+    .doctor-dropdown button.active, .specialty-menu button.active {
+      background: #eff6ff; color: #1d4ed8;
+    }
+    .doctor-dropdown .doc-spec {
+      margin-left: auto; color: #64748b; font-weight: 500; font-size: 11px;
+    }
+
+    /* One-panel viewport: chat OR grid, never stacked. The header button swaps
+       them, so the composer and grid header stay in view without page scrolling
+       on phones and desktop. */
+    html, body { height: 100%; }
+    body {
+      height: 100dvh !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+    }
+    header { flex: 0 0 auto; }
+    main {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      gap: 0 !important;
+      overflow: hidden !important;
+    }
+    .chat-panel,
+    .schedule-panel {
+      flex: 1 1 auto !important;
+      height: auto !important;
+      min-height: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    .chat-panel { display: flex !important; }
+    .chat-panel > div:not(#chatMessages) { flex: 0 0 auto !important; }
+    #chatMessages { min-height: 0 !important; }
+    .schedule-panel {
+      display: none !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      background: #f1f5f9 !important;
+    }
+    .schedule-panel.is-open,
+    body.schedule-open .schedule-panel { display: flex !important; }
+    body.schedule-open .chat-panel { display: none !important; }
+    .schedule-panel > div:first-child {
+      position: sticky !important;
+      top: 0 !important;
+      z-index: 1 !important;
+    }
+
+    /* Phone-only sizing tweaks; the one-panel layout above is shared. */
     @media (max-width: 640px) {
-      html, body { height: 100%; }
-      body {
-        height: 100dvh !important;
-        min-height: 0 !important;
-        overflow: hidden !important;
-      }
-      main {
-        flex: 1 1 auto !important;
-        min-height: 0 !important;
-        padding: 0 !important;
-        gap: 0 !important;
-        overflow: hidden !important;
-      }
-      .chat-panel {
-        flex: 1 1 auto !important;
-        height: auto !important;
-        min-height: 0 !important;
-        border: 0 !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-      }
-      #chatMessages {
-        min-height: 0 !important;
-        padding: 16px 14px !important;
-      }
+      #chatMessages { padding: 16px 14px !important; }
       #memoryBanner { padding: 6px 8px !important; margin: 0 !important; }
       .quick-prompts { padding: 6px 12px !important; }
       .composer { padding: 6px !important; border-radius: 22px !important; }
@@ -81,32 +133,6 @@
       #micBtn, #sendBtn { width: 32px !important; height: 32px !important; }
       .send-icon { font-size: 18px !important; }
       #doctorSelect, #scheduleDateInput { font-size: 16px; }
-
-      /* Mobile-only full-screen schedule panel. Desktop keeps the original
-         section below the chat, so these rules are scoped to this breakpoint. */
-      .schedule-panel {
-        display: none !important;
-        position: fixed !important;
-        inset: 0 !important;
-        z-index: 40 !important;
-        width: 100% !important;
-        max-width: none !important;
-        height: 100dvh !important;
-        min-height: 0 !important;
-        margin: 0 !important;
-        overflow-y: auto !important;
-        -webkit-overflow-scrolling: touch;
-        border: 0 !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-        background: #f1f5f9 !important;
-      }
-      .schedule-panel.is-open { display: flex !important; }
-      .schedule-panel > div:first-child {
-        position: sticky !important;
-        top: 0 !important;
-        z-index: 1 !important;
-      }
     }
   </style>
 </head>
@@ -143,16 +169,16 @@
           </svg>
           <span class="hidden sm:inline">Sync Grid</span>
         </button>
-        <!-- Phone-only shortcut to the live schedule; desktop keeps it below chat. -->
+        <!-- Full-view swap: chatbot or grid on every screen size. -->
         <button id="toggleScheduleBtn" type="button" onclick="toggleSchedulePanel()"
           aria-label="Show live schedule" aria-expanded="false" aria-controls="liveSchedule"
-          class="sm:hidden px-2.5 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center">
+          class="px-2.5 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center">
           <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
             </path>
           </svg>
-          Grid
+          <span id="toggleScheduleLabel">Grid</span>
         </button>
       </div>
     </div>
@@ -293,18 +319,31 @@
             <span class="hidden sm:inline text-[11px] text-slate-500 font-medium text-right leading-tight">10-min grace recycle</span>
             <button id="closeScheduleBtn" type="button" onclick="toggleSchedulePanel(false)"
               aria-label="Close live schedule"
-              class="sm:hidden px-2.5 py-1 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg">
+              class="px-2.5 py-1 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg">
               ✕ Close
             </button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <!-- Doctor Selector Dropdown -->
-          <div>
-            <label class="block font-semibold text-slate-600 mb-0.5">Select Doctor:</label>
-            <select id="doctorSelect" onchange="renderSelectedDoctorSchedule()"
-              class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white">
+          <!-- Doctor search + specialization filter (same pattern as calendar). -->
+          <div class="schedule-doctor-filter">
+            <label class="block font-semibold text-slate-600 mb-0.5">Find Doctor:</label>
+            <div class="flex items-center gap-1.5">
+              <input id="doctorSearch" type="text" placeholder="Search name or specialty"
+                autocomplete="off"
+                class="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white">
+              <button id="doctorFilterBtn" type="button" class="doctor-filter-btn"
+                title="Filter by specialization" aria-label="Filter by specialization">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">
+                  <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <div id="doctorSearchDropdown" class="doctor-dropdown" hidden></div>
+            <div id="specialtyMenu" class="specialty-menu" hidden></div>
+            <select id="doctorSelect" onchange="renderSelectedDoctorSchedule()" class="hidden">
               <option value="">Loading doctors...</option>
             </select>
           </div>
@@ -367,6 +406,8 @@
     // The combined portal mounts the chatbot under /chat.
     const API_BASE = location.pathname.startsWith("/chat/") ? "/chat" : "";
     let globalScheduleData = null;
+    let doctorSearchValue = "";
+    let specialtyFilter = "All";
     let currentUserId = "";
     let currentSessionId = "";
     let currentChannel = "text";
@@ -443,19 +484,23 @@
       ensureUserId();
       newSessionId();
       bindComposer();
+      bindDoctorFilterEvents();
       refreshSchedule();
       fetchMemory();
     });
 
-    // Phone-only: swap between the full-screen chat and the live schedule
-    // panel without scrolling the page. Desktop ignores this class entirely.
+    // Swap between the full chatbot view and the full grid view. Only one is
+    // mounted at a time, so neither phone nor desktop users scroll the page.
     function setSchedulePanel(open) {
       const panel = document.getElementById('liveSchedule');
       const btn = document.getElementById('toggleScheduleBtn');
+      const label = document.getElementById('toggleScheduleLabel');
       if (!panel || !btn) return;
       panel.classList.toggle('is-open', open);
+      document.body.classList.toggle('schedule-open', open);
       btn.setAttribute('aria-expanded', String(open));
-      btn.setAttribute('aria-label', open ? 'Hide live schedule' : 'Show live schedule');
+      btn.setAttribute('aria-label', open ? 'Show chatbot' : 'Show live grid');
+      if (label) label.textContent = open ? 'Chat' : 'Grid';
       if (open) {
         refreshSchedule();
         panel.scrollTop = 0;
@@ -474,7 +519,19 @@
     }
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') setSchedulePanel(false);
+      if (event.key !== 'Escape') return;
+      const dropdown = document.getElementById('doctorSearchDropdown');
+      const menu = document.getElementById('specialtyMenu');
+      if (dropdown && !dropdown.hidden) {
+        closeDoctorDropdown();
+        closeSpecialtyMenu();
+        return;
+      }
+      if (menu && !menu.hidden) {
+        closeSpecialtyMenu();
+        return;
+      }
+      setSchedulePanel(false);
     });
 
     // ==========================================
@@ -493,11 +550,15 @@
           select.innerHTML = globalScheduleData.doctors.map(doc =>
             `<option value="${escapeHtml(doc.doctor_name)}">${escapeHtml(doc.doctor_name)} (${escapeHtml(doc.specialty)})</option>`
           ).join('');
-          if (prev && globalScheduleData.doctors.some(d => d.doctor_name === prev)) {
-            select.value = prev;
-          }
+          const stillThere = prev && globalScheduleData.doctors.some(d => d.doctor_name === prev);
+          select.value = stillThere ? prev : globalScheduleData.doctors[0].doctor_name;
+        } else {
+          select.innerHTML = '<option value="">No doctors available</option>';
         }
 
+        const filterBtn = document.getElementById('doctorFilterBtn');
+        if (filterBtn) filterBtn.classList.toggle('active', specialtyFilter !== "All");
+        if (!document.getElementById('doctorSearchDropdown')?.hidden) renderDoctorDropdown();
         renderSelectedDoctorSchedule();
       } catch (err) {
         showToast("⚠️ Could not load schedule: " + err.message, "error");
@@ -512,6 +573,26 @@
 
       if (!docData) {
         container.innerHTML = `<div class="p-8 text-center text-slate-400">Doctor not found for this date.</div>`;
+        return;
+      }
+
+      const selectedDate = document.getElementById('scheduleDateInput').value;
+      if (!doctorComesOn(docData, selectedDate)) {
+        const day = weekdayName(selectedDate);
+        const when = globalScheduleData?.is_today ? "today" : `on ${day}s`;
+        document.getElementById('slotCountSummary').innerText =
+          `Off day • ${docData.available_days || "Not configured"}`;
+        container.innerHTML = `
+          <div class="col-span-full p-8 text-center">
+            <div class="text-3xl mb-2">📅</div>
+            <p class="text-sm font-bold text-slate-700">
+              ${escapeHtml(docData.doctor_name)} does not come ${when}.
+            </p>
+            <p class="text-xs text-slate-500 mt-1">
+              Working days: ${escapeHtml(docData.available_days || "Not configured")}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">Choose another date or doctor to view slots.</p>
+          </div>`;
         return;
       }
 
@@ -579,6 +660,226 @@
       });
 
       container.innerHTML = html;
+    }
+
+    // --- Doctor search + specialization filter (calendar-style) -----------
+    const SPECIALTY_KEYWORDS = {
+      cold: ["general physician"], cough: ["general physician"], fever: ["general physician"],
+      flu: ["general physician"], general: ["general physician"], checkup: ["general physician"],
+      skin: ["dermatologist"], derma: ["dermatologist"], rash: ["dermatologist"], hair: ["dermatologist"],
+      heart: ["cardiologist"], cardio: ["cardiologist"], chest: ["cardiologist"],
+      child: ["pediatrician"], kid: ["pediatrician"], baby: ["pediatrician"],
+      eye: ["ophthalmologist"], vision: ["ophthalmologist"],
+      ear: ["ent specialist"], nose: ["ent specialist"], throat: ["ent specialist"],
+      bone: ["orthopedic"], joint: ["orthopedic"], ortho: ["orthopedic"],
+      mental: ["psychiatrist"], psych: ["psychiatrist"], anxiety: ["psychiatrist"],
+      women: ["gynecologist"], gyne: ["gynecologist"], pregnancy: ["gynecologist"],
+      brain: ["neurologist"], neuro: ["neurologist"], headache: ["neurologist"], migraine: ["neurologist"],
+    };
+
+    function specializationTerms(query) {
+      const q = String(query || "").trim().toLowerCase();
+      if (!q) return [];
+      const terms = [q];
+      const key = Object.keys(SPECIALTY_KEYWORDS).find(word => q === word || q.startsWith(word));
+      if (key) terms.push(...SPECIALTY_KEYWORDS[key]);
+      return terms;
+    }
+
+    function wordsOf(text) {
+      return String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    }
+
+    function doctorMatchesQuery(doctor, query) {
+      const q = String(query || "").trim().toLowerCase();
+      if (!q) return true;
+      const name = String(doctor.doctor_name || "").toLowerCase();
+      const bareName = name.replace(/^dr\.?\s*/, "");
+      if (name.startsWith(q) || bareName.startsWith(q)) return true;
+      if (!q.includes(" ") && wordsOf(bareName).some(word => word.startsWith(q))) return true;
+      const spec = String(doctor.specialty || "").toLowerCase();
+      return specializationTerms(q).some(term =>
+        term.includes(" ")
+          ? spec.includes(term)
+          : wordsOf(spec).some(word => word.startsWith(term))
+      );
+    }
+
+    function filteredScheduleDoctors() {
+      const filter = specialtyFilter || "All";
+      return (globalScheduleData?.doctors || []).filter(doctor => {
+        if (!doctorMatchesQuery(doctor, doctorSearchValue)) return false;
+        if (
+          filter !== "All" &&
+          !String(doctor.specialty || "").toLowerCase().includes(filter.toLowerCase())
+        ) return false;
+        return true;
+      });
+    }
+
+    function scheduleSpecialties() {
+      const set = new Set(
+        (globalScheduleData?.doctors || []).map(doctor => doctor.specialty).filter(Boolean)
+      );
+      return ["All", ...Array.from(set).sort()];
+    }
+
+    const FULL_WEEKDAYS = [
+      "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    ];
+    const JS_WEEKDAYS = [
+      "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    ];
+
+    function weekdayName(dateStr) {
+      const parts = String(dateStr || "").split("-").map(Number);
+      if (parts.length !== 3 || parts.some(part => !Number.isFinite(part))) return "";
+      const date = new Date(parts[0], parts[1] - 1, parts[2]);
+      return JS_WEEKDAYS[date.getDay()] || "";
+    }
+
+    function mondayFirstIndex(name) {
+      return FULL_WEEKDAYS.findIndex(
+        day => day.toLowerCase() === String(name || "").trim().toLowerCase()
+      );
+    }
+
+    function doctorComesOn(doctor, dateStr) {
+      const days = String(doctor?.available_days || "").trim();
+      if (!days || days.toLowerCase() === "daily") return true;
+      const target = weekdayName(dateStr);
+      const targetIndex = mondayFirstIndex(target);
+      if (targetIndex < 0) return true;
+
+      const range = days.match(/^([A-Za-z]+)\s+to\s+([A-Za-z]+)$/i);
+      if (range) {
+        const start = mondayFirstIndex(range[1]);
+        const end = mondayFirstIndex(range[2]);
+        if (start < 0 || end < 0) return true;
+        return start <= end
+          ? targetIndex >= start && targetIndex <= end
+          : targetIndex >= start || targetIndex <= end;
+      }
+
+      const listed = days
+        .split(",")
+        .map(part => mondayFirstIndex(part.trim()))
+        .filter(index => index >= 0);
+      if (!listed.length) return true;
+      return listed.includes(targetIndex);
+    }
+
+    function renderDoctorDropdown() {
+      const dropdown = document.getElementById('doctorSearchDropdown');
+      if (!dropdown) return;
+      const results = filteredScheduleDoctors().slice(0, 8);
+      const selected = document.getElementById('doctorSelect')?.value || "";
+      if (!results.length) {
+        dropdown.innerHTML = `<div class="px-3 py-3 text-xs text-slate-400">No doctors found.</div>`;
+        return;
+      }
+      dropdown.innerHTML = `
+        <div class="px-2 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Doctors</div>
+        ${results.map(doctor => {
+          const off = !doctorComesOn(doctor, document.getElementById('scheduleDateInput')?.value);
+          return `
+          <button type="button" data-doctor-name="${escapeHtml(doctor.doctor_name)}"
+            class="${doctor.doctor_name === selected ? 'active' : ''}">
+            <span class="w-2 h-2 rounded-full ${off ? 'bg-slate-300' : 'bg-blue-500'} shrink-0"></span>
+            <span>${escapeHtml(doctor.doctor_name)}</span>
+            <span class="doc-spec">${escapeHtml(doctor.specialty)}${off ? ' · Off' : ''}</span>
+          </button>`;
+        }).join('')}`;
+    }
+
+    function openDoctorDropdown() {
+      const dropdown = document.getElementById('doctorSearchDropdown');
+      if (!dropdown) return;
+      renderDoctorDropdown();
+      dropdown.hidden = false;
+      closeSpecialtyMenu();
+    }
+
+    function closeDoctorDropdown() {
+      const dropdown = document.getElementById('doctorSearchDropdown');
+      if (dropdown) dropdown.hidden = true;
+    }
+
+    function closeSpecialtyMenu() {
+      const menu = document.getElementById('specialtyMenu');
+      if (menu) menu.hidden = true;
+    }
+
+    function selectScheduleDoctor(doctorName) {
+      const select = document.getElementById('doctorSelect');
+      if (select && Array.from(select.options).some(option => option.value === doctorName)) {
+        select.value = doctorName;
+      }
+      const input = document.getElementById('doctorSearch');
+      doctorSearchValue = "";
+      if (input) input.value = "";
+      closeDoctorDropdown();
+      closeSpecialtyMenu();
+      renderSelectedDoctorSchedule();
+    }
+
+    function toggleSpecialtyMenu() {
+      const menu = document.getElementById('specialtyMenu');
+      if (!menu) return;
+      if (!menu.hidden) { closeSpecialtyMenu(); return; }
+      const current = specialtyFilter || "All";
+      menu.innerHTML = scheduleSpecialties().map(spec => `
+        <button type="button" data-specialty="${escapeHtml(spec)}"
+          class="${spec === current ? 'active' : ''}">${escapeHtml(spec)}</button>`).join('');
+      menu.hidden = false;
+      closeDoctorDropdown();
+    }
+
+    function selectSpecialty(value) {
+      specialtyFilter = value || "All";
+      const btn = document.getElementById('doctorFilterBtn');
+      if (btn) btn.classList.toggle('active', specialtyFilter !== "All");
+      closeSpecialtyMenu();
+      openDoctorDropdown();
+    }
+
+    function bindDoctorFilterEvents() {
+      const input = document.getElementById('doctorSearch');
+      if (!input) return;
+      input.addEventListener('input', () => {
+        doctorSearchValue = input.value;
+        openDoctorDropdown();
+      });
+      input.addEventListener('focus', openDoctorDropdown);
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          closeDoctorDropdown();
+          closeSpecialtyMenu();
+          return;
+        }
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const first = filteredScheduleDoctors()[0];
+        if (first) selectScheduleDoctor(first.doctor_name);
+      });
+      document.getElementById('doctorSearchDropdown')?.addEventListener('click', event => {
+        const item = event.target.closest('[data-doctor-name]');
+        if (item) selectScheduleDoctor(item.dataset.doctorName);
+      });
+      document.getElementById('doctorFilterBtn')?.addEventListener('click', event => {
+        event.stopPropagation();
+        toggleSpecialtyMenu();
+      });
+      document.getElementById('specialtyMenu')?.addEventListener('click', event => {
+        const option = event.target.closest('[data-specialty]');
+        if (option) selectSpecialty(option.dataset.specialty);
+      });
+      document.addEventListener('click', event => {
+        if (!event.target.closest('.schedule-doctor-filter')) {
+          closeDoctorDropdown();
+          closeSpecialtyMenu();
+        }
+      });
     }
 
     async function handleNoShow(appointmentId, timeSlot) {

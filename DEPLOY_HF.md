@@ -39,8 +39,44 @@ Add these with the exact values from your local `.env.local` / `medical-receptio
 | `WHATSAPP_MODE` | `link` — avoids sending real messages |
 | `TIMEZONE` | `Asia/Kolkata` |
 | `PORTAL_BASE_URL` | `https://<your-space-url>` after the first deploy |
+| `AUTH_MODE` | `jwt` to require MediNexa tokens; `demo` keeps the role switcher |
+| `JWT_SECRET` | same HS384 signing secret as MediNexa; rotate the exposed old key |
+| `MEDINEXA_ORIGIN` | exact React origin allowed to post JWTs, e.g. `https://medinexa.example.com` |
+| `JWT_ISSUER` | optional issuer claim validation |
+| `JWT_AUDIENCE` | optional audience claim validation |
 
 Never add these to a file in the repo. The root `.env.example` lists the names only.
+
+### MediNexa identity mapping
+
+The calendar keeps its own Neon database. JWT `role` is mapped as
+`ADMIN → admin`, `DOCTOR → doctor`, `RECEPTIONIST → receptionist`,
+`PATIENT → patient`; other roles are rejected.
+
+Doctor JWTs resolve through `doctor_profiles.medinexa_user_id`. Patient JWTs
+resolve through `patient_profiles.user_id` to `patient_phone`. Populate those
+mappings before enabling `AUTH_MODE=jwt`, or those users will receive a 403.
+
+The React parent sends the JWT with `postMessage` using the exact target origin;
+the calendar validates `event.origin` and attaches `Authorization: Bearer` to
+its own API calls. The token is never stored in localStorage.
+
+MediNexa React should send the token only after the calendar asks for it:
+
+```js
+window.addEventListener("message", (event) => {
+  if (event.origin !== CALENDAR_ORIGIN) return;
+  if (event.data?.source !== "dnyanai-calendar") return;
+  if (event.data.type !== "auth-ready") return;
+
+  calendarFrame.contentWindow.postMessage(
+    { source: "dnyanai-calendar-host", type: "auth", token },
+    CALENDAR_ORIGIN
+  );
+});
+```
+
+`CALENDAR_ORIGIN` must be the exact Space URL, with no trailing slash.
 
 ## 4. Push this repo to the Space
 
@@ -68,7 +104,9 @@ on `PORT` (7860 on Spaces); open the root URL and switch apps with the toggle.
 
 ## Security note
 
-The app currently has **no authentication**: anyone who can reach it can supply a
-`user_id` and read/cancel that patient's data. Keep the Space **private** and share
-it only with testers until real auth (or at least a shared access code) is added.
+With `AUTH_MODE=demo` the app still has **no real authentication**; anyone who can
+reach it can select a role. Keep the Space private in that mode. With
+`AUTH_MODE=jwt`, calendar API access requires a verified MediNexa JWT and
+browser-supplied role headers are ignored. The chatbot is not yet behind that
+JWT boundary, so keep the Space private until it is integrated too.
 WhatsApp is set to `link` mode so the deployed scheduler will not send real messages.

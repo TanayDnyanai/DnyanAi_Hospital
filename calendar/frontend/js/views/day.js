@@ -3,15 +3,27 @@
 import {
   escapeHtml,
   labelFromHHMM,
+  parseISO,
   shade,
   shortName,
   tint,
+  WEEKDAYS_LONG,
 } from "../util.js";
 
 export function renderDay(root, ctx) {
   const { grid } = ctx;
   if (!grid || !grid.doctors || !grid.doctors.length) {
-    root.innerHTML = `<div class="empty-state">No doctors scheduled for this day.</div>`;
+    const doctor = ctx.selectedDoctor;
+    if (doctor && grid?.date && !ctx.doctorWorksOn(doctor, grid.date)) {
+      const weekday = WEEKDAYS_LONG[(parseISO(grid.date).getDay() + 6) % 7];
+      root.innerHTML = `<div class="empty-state schedule-empty">
+          <strong>${escapeHtml(doctor.full_name)} does not come on ${weekday}.</strong>
+          <span>Working days: ${escapeHtml(ctx.workingDaysText(doctor))}</span>
+          <span>Choose another date or doctor to view slots.</span>
+        </div>`;
+    } else {
+      root.innerHTML = `<div class="empty-state">No doctors scheduled for this day.</div>`;
+    }
     return;
   }
 

@@ -40,7 +40,7 @@ from .legacy import parse_available_days
 
 # Canonical schema lives in one place so every backend shares the same contract.
 # Re-exported here for compatibility with existing imports and tests.
-from ..schema import SCHEMA  # noqa: F401,E402
+from ..schema import MIGRATIONS, SCHEMA  # noqa: F401,E402
 
 _ACTIVE_SQL = "('BOOKED', 'CONFIRMED', 'CHECKED_IN')"
 
@@ -170,6 +170,7 @@ class PostgresDataSource(DataSource):
             self.unpooled_dsn, row_factory=rows.dict_row, autocommit=True
         ) as conn:
             conn.execute(SCHEMA)
+            conn.execute(MIGRATIONS)
 
     def _run_write(self, operation: Any) -> Any:
         """Serialize local writes and retry Postgres serialization conflicts."""
@@ -263,6 +264,28 @@ class PostgresDataSource(DataSource):
             if doctor.id == str(doctor_id):
                 return doctor
         return None
+
+    @_retry_stale_connection
+    def get_doctor_id_by_medinexa_user_id(self, medinexa_user_id: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id FROM doctor_profiles WHERE medinexa_user_id = %s",
+                (str(medinexa_user_id),),
+            ).fetchone()
+        return str(row["id"]) if row else None
+
+    @_retry_stale_connection
+    def get_patient_phone_by_medinexa_user_id(self, medinexa_user_id: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT patient_phone
+                FROM patient_profiles
+                WHERE user_id = %s AND patient_phone IS NOT NULL
+                """,
+                (str(medinexa_user_id),),
+            ).fetchone()
+        return str(row["patient_phone"]) if row else None
 
     # -- appointments ------------------------------------------------------
 

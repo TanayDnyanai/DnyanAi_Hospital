@@ -273,6 +273,59 @@ select:focus, input:focus, textarea:focus {
 .stat .dot.amber { background: var(--amber); }
 .stat .dot.red { background: var(--danger); }
 
+/* ---------------- Selected doctor context ---------------- */
+
+.doctor-context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 16px;
+  background: var(--blue-soft);
+  border-bottom: 1px solid #c6dafc;
+  flex: 0 0 auto;
+}
+
+.dc-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.dc-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.dc-copy strong { color: var(--text-strong); font-size: 13px; }
+
+.dc-copy span {
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-copy .dc-off { color: var(--danger); font-weight: 600; }
+
+.dc-clear {
+  margin-left: auto;
+  border: 1px solid #bcd3f7;
+  background: var(--bg);
+  color: var(--blue-dark);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dc-clear:hover { background: #f5f9ff; }
+
 /* ---------------- Layout ---------------- */
 
 .layout {
@@ -523,6 +576,15 @@ select:focus, input:focus, textarea:focus {
 
 .week { display: flex; flex-direction: column; height: 100%; }
 
+.week-with-strip {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.week-with-strip .week { flex: 1; min-height: 0; height: auto; }
+
 .week-head {
   display: grid;
   grid-template-columns: 56px repeat(7, 1fr);
@@ -572,6 +634,59 @@ select:focus, input:focus, textarea:focus {
   text-overflow: ellipsis;
 }
 .week-day-head.common-leave .hname { color: var(--common-leave-text); }
+
+.week-day-head.doctor-off { background: #f8f9fa; }
+
+.week-day-head .doff {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.week-doctor-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 10px 0;
+  flex: 0 0 auto;
+}
+
+.wds-day {
+  min-width: 0;
+  padding: 5px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-alt);
+  text-align: center;
+}
+
+.wds-day:hover { background: var(--bg-hover); }
+
+.wds-day.today { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue-soft); }
+
+.wds-day.off { background: #f1f3f4; }
+
+.wds-day strong {
+  display: block;
+  font-size: 11px;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wds-day span {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wds-day.off span { color: var(--danger); }
 
 .week-scroll {
   flex: 1;
@@ -1510,6 +1625,16 @@ details[open] > summary { margin-bottom: 4px; color: var(--text); }
   background: rgba(255, 255, 255, 0.7);
 }
 
+.empty-state.schedule-empty {
+  align-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+}
+
+.empty-state.schedule-empty strong { color: var(--text-strong); font-size: 15px; }
+.empty-state.schedule-empty span { font-size: 12px; }
+
 .spinner {
   width: 22px;
   height: 22px;
@@ -1690,6 +1815,9 @@ details[open] > summary { margin-bottom: 4px; color: var(--text); }
   max-width: 45%;
 }
 
+.dropdown-item .result-spec.off { color: var(--danger); }
+.dropdown-item.doctor-off .swatch { opacity: 0.4; }
+
 .dropdown-empty {
   padding: 12px 10px;
   text-align: center;
@@ -1844,6 +1972,8 @@ details[open] > summary { margin-bottom: 4px; color: var(--text); }
   .agenda-day.today { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
   .agenda-day.holiday { background: var(--holiday-bg); }
   .agenda-day.common-leave { background: var(--common-leave-bg); }
+  .agenda-day.doctor-off { background: #f8f9fa; }
+  .agenda-day.doctor-off .agenda-day-head { opacity: 0.75; }
   .agenda-day-head {
     display: flex;
     align-items: center;

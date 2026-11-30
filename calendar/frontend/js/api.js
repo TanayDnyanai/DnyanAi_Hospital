@@ -3,6 +3,7 @@
 const API_ROOT = location.pathname.startsWith("/calendar/") ? "/calendar" : "";
 
 let auth = { role: "receptionist", doctorId: null };
+let token = null;
 
 export function setAuth(next) {
   auth = { ...auth, ...next };
@@ -10,6 +11,16 @@ export function setAuth(next) {
 
 export function currentAuth() {
   return { ...auth };
+}
+
+// Once a MediNexa JWT is available, demo role headers must never be sent:
+// the backend derives the actor from the signature, not from the browser.
+export function setToken(value) {
+  token = value || null;
+}
+
+export function currentToken() {
+  return token;
 }
 
 function qs(params) {
@@ -24,8 +35,13 @@ function qs(params) {
 }
 
 async function request(path, { method = "GET", body } = {}) {
-  const headers = { "X-Role": auth.role };
-  if (auth.doctorId) headers["X-Doctor-Id"] = auth.doctorId;
+  const headers = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  } else {
+    headers["X-Role"] = auth.role;
+    if (auth.doctorId) headers["X-Doctor-Id"] = auth.doctorId;
+  }
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const response = await fetch(`${API_ROOT}${path}`, {
@@ -47,6 +63,8 @@ async function request(path, { method = "GET", body } = {}) {
 
 export const api = {
   meta: () => request("/api/meta"),
+
+  me: () => request("/api/me"),
 
   calendar: (from, to, extra = {}) =>
     request(`/api/calendar${qs({ from, to, ...extra })}`),

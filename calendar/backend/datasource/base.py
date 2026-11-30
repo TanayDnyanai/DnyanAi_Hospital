@@ -30,6 +30,16 @@ class DataSource(ABC):
     def get_clinic_info(self) -> dict[str, Any]:
         ...
 
+    def get_doctor_id_by_medinexa_user_id(self, medinexa_user_id: str) -> str | None:
+        """Map a MediNexa user id to this calendar's doctor id."""
+
+        return None
+
+    def get_patient_phone_by_medinexa_user_id(self, medinexa_user_id: str) -> str | None:
+        """Map a MediNexa user id to this calendar's patient phone."""
+
+        return None
+
     # --- Appointments -----------------------------------------------------
 
     @abstractmethod

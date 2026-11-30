@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from .. import config
 from ..datasource.base import DataSource
 from ..datasource.factory import get_data_source
+from ..deps import Actor, get_actor
 from ..services.calendar_service import today
 
 router = APIRouter(prefix="/api", tags=["meta"])
@@ -38,5 +39,22 @@ def get_meta(source: DataSource = Depends(get_data_source)) -> dict:
             "allow_patient_booking": config.ALLOW_PATIENT_BOOKING,
             "allow_doctor_status_updates": config.ALLOW_DOCTOR_STATUS_UPDATES,
             "data_source": config.DATA_SOURCE,
+            "auth_mode": config.AUTH_MODE,
+            "medinexa_origin": config.MEDINEXA_ORIGIN,
         },
+    }
+
+
+@router.get("/me")
+def get_current_identity(actor: Actor = Depends(get_actor)) -> dict:
+    """Return the verified identity used to choose the calendar view."""
+
+    return {
+        "role": actor.role,
+        "name": actor.label,
+        "username": actor.username,
+        "medinexaUserId": actor.medinexa_user_id,
+        "doctorId": actor.doctor_id,
+        "patientPhone": actor.patient_phone,
+        "authMode": config.AUTH_MODE,
     }

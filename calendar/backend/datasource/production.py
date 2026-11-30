@@ -61,9 +61,25 @@ CREATE TABLE IF NOT EXISTS patients (
     created_at    TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS patient_profiles (
+    user_id        TEXT PRIMARY KEY,
+    patient_name   TEXT,
+    patient_phone  TEXT UNIQUE,
+    preferred_doctor TEXT,
+    medical_conditions TEXT,
+    allergies      TEXT,
+    reported_symptoms TEXT,
+    preferences    TEXT,
+    last_appointment_id INTEGER,
+    conversation_summary TEXT,
+    alias_of       TEXT,
+    updated_at     TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS doctor_profiles (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id          INTEGER REFERENCES users(id),
+    medinexa_user_id TEXT UNIQUE,
     specialization   TEXT NOT NULL,
     qualification    TEXT,
     experience_years INTEGER,
@@ -193,6 +209,14 @@ class ProductionDataSource(DataSource):
                 conn.execute(
                     "ALTER TABLE appointments ADD COLUMN patient_address TEXT"
                 )
+            doctor_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(doctor_profiles)")
+            }
+            if "medinexa_user_id" not in doctor_columns:
+                conn.execute(
+                    "ALTER TABLE doctor_profiles ADD COLUMN medinexa_user_id TEXT"
+                )
             conn.commit()
 
     def _audit(
@@ -271,6 +295,26 @@ class ProductionDataSource(DataSource):
             if doctor.id == str(doctor_id):
                 return doctor
         return None
+
+    def get_doctor_id_by_medinexa_user_id(self, medinexa_user_id: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id FROM doctor_profiles WHERE medinexa_user_id = ?",
+                (str(medinexa_user_id),),
+            ).fetchone()
+        return str(row["id"]) if row else None
+
+    def get_patient_phone_by_medinexa_user_id(self, medinexa_user_id: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT patient_phone
+                FROM patient_profiles
+                WHERE user_id = ? AND patient_phone IS NOT NULL
+                """,
+                (str(medinexa_user_id),),
+            ).fetchone()
+        return str(row["patient_phone"]) if row else None
 
     # -- appointments ------------------------------------------------------
 
