@@ -85,6 +85,7 @@
       try {
         response = await fetch(path, {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
@@ -120,6 +121,10 @@
       try {
         const result = await postJSON("/api/auth/signup", payload);
         localStorage.setItem(USER_KEY, JSON.stringify(result.user));
+        const check = await fetch("/api/auth/me", { credentials: "same-origin" });
+        if (!check.ok) {
+          throw new Error("Session was not saved. Please try again.");
+        }
         location.replace("/");
       } catch (error) {
         showError(error.message);

@@ -97,6 +97,7 @@
       try {
         response = await fetch(path, {
           method: "POST",
+          credentials: "same-origin",
           headers: body ? { "Content-Type": "application/json" } : {},
           body: body ? JSON.stringify(body) : undefined,
         });
@@ -111,8 +112,12 @@
       return payload;
     }
 
-    function finishLogin(payload) {
+    async function finishLogin(payload) {
       localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
+      const check = await fetch("/api/auth/me", { credentials: "same-origin" });
+      if (!check.ok) {
+        throw new Error("Session was not saved. Please try again.");
+      }
       location.replace("/");
     }
 
@@ -131,7 +136,7 @@
       setBusy(loginButton, true, "Please wait...");
       try {
         const payload = await postJSON("/api/auth/login", { username, password });
-        finishLogin(payload);
+        await finishLogin(payload);
       } catch (error) {
         showError(error.message);
       } finally {
@@ -144,7 +149,7 @@
       setBusy(patientButton, true, "Please wait...");
       try {
         const payload = await postJSON("/api/auth/patient");
-        finishLogin(payload);
+        await finishLogin(payload);
       } catch (error) {
         showError(error.message);
       } finally {
