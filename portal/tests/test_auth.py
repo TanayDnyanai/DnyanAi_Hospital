@@ -3,6 +3,8 @@
 Database access is mocked here so the suite never writes to Neon.
 """
 
+from contextlib import nullcontext
+
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -54,6 +56,56 @@ def test_public_signup_cannot_create_staff() -> None:
 
     assert response.status_code == 403
     assert "provisioned by the hospital" in response.json()["detail"]
+
+
+def test_signup_creates_private_patient_profile(monkeypatch) -> None:
+    statements: list[tuple[str, tuple]] = []
+
+    class Result:
+        def __init__(self, value):
+            self.value = value
+
+        def fetchone(self):
+            return self.value
+
+    class FakeConn:
+        def execute(self, sql, params=()):
+            statements.append((sql, tuple(params)))
+            normalized = " ".join(sql.split())
+            if "FROM users" in normalized and "lower(username)" in normalized:
+                return Result(None)
+            if "INSERT INTO users" in normalized:
+                return Result(
+                    {
+                        "id": 77,
+                        "name": "Signed Up Patient",
+                        "username": "signedup",
+                        "email": "signedup@test.com",
+                        "role": "patient",
+                    }
+                )
+            if "patient_phone FROM patient_profiles" in normalized:
+                return Result({"patient_phone": f"PATIENT-{params[0]}"})
+            return Result(None)
+
+    class FakePool:
+        def connection(self):
+            return nullcontext(FakeConn())
+
+    monkeypatch.setattr(auth, "_pool", lambda: FakePool())
+    result = auth.signup_user(
+        auth.SignupRequest(
+            fullName="Signed Up Patient",
+            username="signedup",
+            email="signedup@test.com",
+            password="secret123",
+            role="Patient",
+        )
+    )
+
+    assert result["user"]["patientPhone"] == "PATIENT-77"
+    assert any("INSERT INTO patient_profiles" in sql for sql, _ in statements)
+    assert any("UPDATE users SET phone" in sql for sql, _ in statements)
 
 
 def test_signup_returns_created_user(monkeypatch) -> None:

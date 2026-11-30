@@ -45,10 +45,10 @@ def test_login_and_signup_pages_are_served() -> None:
     assert signup.status_code == 200
     assert 'id="signupForm"' in signup.text
     assert "/api/auth/signup" in signup.text
-    assert 'value="Doctor"' in signup.text
     assert 'value="Patient"' in signup.text
-    assert 'value="Receptionist"' in signup.text
-    assert 'value="Admin"' in signup.text
+    assert 'value="Doctor"' not in signup.text
+    assert 'value="Receptionist"' not in signup.text
+    assert 'value="Admin"' not in signup.text
     assert "Nurse" not in signup.text
     assert "Lab Technician" not in signup.text
     assert "Pharmacist" not in signup.text

@@ -281,6 +281,23 @@ def signup_user(payload: SignupRequest) -> dict[str, Any]:
                         hash_password(payload.password),
                     ),
                 ).fetchone()
+
+                # Public signups are patients. Give each one a private profile key so
+                # calendar scoping and chatbot memory have a stable identity, without
+                # exposing anyone else's appointments.
+                patient_key = f"PATIENT-{row['id']}"
+                conn.execute(
+                    "UPDATE users SET phone = %s WHERE id = %s",
+                    (patient_key, row["id"]),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO patient_profiles (user_id, patient_name, patient_phone)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT DO NOTHING
+                    """,
+                    (str(row["id"]), payload.fullName, patient_key),
+                )
             except UniqueViolation:
                 raise HTTPException(
                     status_code=409, detail="That username or email is already registered."
