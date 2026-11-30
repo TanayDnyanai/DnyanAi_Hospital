@@ -8,11 +8,6 @@
 </head>
 <body>
   <script>
-    // Already signed in locally: skip the demo login screen.
-    try {
-      if (localStorage.getItem("dnyanai.user")) location.replace("/");
-    } catch (_) {}
-
     // Swap in the original logo automatically if it is added later.
     const companyLogo = document.getElementById("companyLogo");
     const logoFallback = document.getElementById("logoFallback");
