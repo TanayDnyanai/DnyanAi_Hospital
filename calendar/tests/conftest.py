@@ -50,8 +50,18 @@ def open_day(source):
     raise RuntimeError("No open day found in the next 60 days")
 
 
-def headers(role: str, doctor_id: str | None = None) -> dict[str, str]:
+def headers(
+    role: str,
+    doctor_id: str | None = None,
+    *,
+    patient_phone: str | None = None,
+    trusted_session: bool = False,
+) -> dict[str, str]:
     result = {"X-Role": role}
     if doctor_id:
         result["X-Doctor-Id"] = doctor_id
+    if patient_phone:
+        result["X-Patient-Phone"] = patient_phone
+    if trusted_session:
+        result["X-Portal-Session"] = "1"
     return result

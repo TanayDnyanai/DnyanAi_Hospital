@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from datetime import date, datetime, time, timedelta
 from functools import wraps
 from typing import Any
@@ -20,7 +21,7 @@ from typing import Any
 import psycopg
 from psycopg import InterfaceError, OperationalError, rows
 from psycopg.errors import DeadlockDetected, SerializationFailure, UniqueViolation
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 from .. import config
 from ..domain import (
@@ -87,7 +88,7 @@ def _parse_datetime(value: datetime | str | None) -> datetime | None:
         return None
 
 
-_CONNECTION_ERRORS = (OperationalError, InterfaceError)
+_CONNECTION_ERRORS = (OperationalError, InterfaceError, PoolTimeout)
 _WRITE_RETRY_ERRORS = (SerializationFailure, DeadlockDetected) + _CONNECTION_ERRORS
 
 
@@ -101,12 +102,15 @@ def _retry_stale_connection(fn: Any) -> Any:
 
     @wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 return fn(*args, **kwargs)
             except _CONNECTION_ERRORS:
-                if attempt == 1:
+                if attempt == 2:
                     raise
+                # Neon briefly drops pooled connections during failovers; give
+                # DNS/pool recovery a moment before the next attempt.
+                time.sleep(0.25 * (attempt + 1))
         raise AssertionError("unreachable")
 
     return wrapper
@@ -132,16 +136,18 @@ class PostgresDataSource(DataSource):
             kwargs={"row_factory": rows.dict_row, "autocommit": True},
             min_size=2,
             max_size=8,
-            timeout=10,
+            timeout=15,
             open=True,
+            check=ConnectionPool.check_connection,
         )
         self._write_pool = ConnectionPool(
             conninfo=self.dsn,
             kwargs={"row_factory": rows.dict_row, "autocommit": False},
             min_size=1,
             max_size=4,
-            timeout=10,
+            timeout=15,
             open=True,
+            check=ConnectionPool.check_connection,
         )
         self._write_lock = threading.RLock()
         self._init_schema()
@@ -200,6 +206,7 @@ class PostgresDataSource(DataSource):
 
     # -- reference data ----------------------------------------------------
 
+    @_retry_stale_connection
     def get_clinic_info(self) -> dict[str, Any]:
         return {
             "name": "DnyanAI Hospital",
@@ -259,6 +266,7 @@ class PostgresDataSource(DataSource):
                 )
         return doctors
 
+    @_retry_stale_connection
     def get_doctor(self, doctor_id: str) -> Doctor | None:
         for doctor in self.get_doctors():
             if doctor.id == str(doctor_id):
@@ -351,6 +359,7 @@ class PostgresDataSource(DataSource):
             ).fetchone()
         return self._row_to_appointment(row) if row else None
 
+    @_retry_stale_connection
     def get_day_grid(
         self, day: date, doctor_id: str | None = None
     ) -> dict[str, Any]:

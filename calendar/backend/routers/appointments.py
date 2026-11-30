@@ -87,10 +87,29 @@ class CancelRequest(BaseModel):
     reason: str = Field(default="Cancelled from calendar", max_length=300)
 
 
+def _digits(value: str | None) -> str:
+    return "".join(char for char in str(value or "") if char.isdigit())
+
+
+def _is_unlinked_demo_patient(actor: Actor) -> bool:
+    return (
+        actor.role == "patient"
+        and not actor.trusted_session
+        and not _digits(actor.patient_phone)
+    )
+
+
+def _owns_appointment(actor: Actor, appointment: Appointment) -> bool:
+    allowed = _digits(actor.patient_phone)
+    return bool(allowed) and _digits(appointment.patient_phone) == allowed
+
+
 def _can_view(actor: Actor, appointment: Appointment) -> bool:
     if actor.role == "doctor":
         return appointment.doctor_id == actor.doctor_id
-    return actor.role in ("patient", "receptionist", "admin")
+    if actor.role == "patient":
+        return _is_unlinked_demo_patient(actor) or _owns_appointment(actor, appointment)
+    return actor.role in ("receptionist", "admin")
 
 
 def _ensure_visible(actor: Actor, appointment: Appointment | None) -> Appointment:
@@ -106,6 +125,16 @@ def _require_booking_manager(actor: Actor) -> None:
         raise HTTPException(
             status_code=403, detail="This role cannot manage appointments."
         )
+
+
+def _require_appointment_access(actor: Actor, appointment: Appointment) -> None:
+    if actor.is_booking_manager:
+        return
+    if actor.role == "doctor" and appointment.doctor_id == actor.doctor_id:
+        return
+    if _owns_appointment(actor, appointment) or _is_unlinked_demo_patient(actor):
+        return
+    raise HTTPException(status_code=403, detail="Not allowed for this role.")
 
 
 @router.get("/appointments/{appointment_id}")
@@ -133,6 +162,16 @@ def create_appointment(
             status_code=403,
             detail="Patient self-booking is disabled. Please contact reception.",
         )
+    patient_phone = payload.patient_phone
+    if actor.role == "patient":
+        allowed = _digits(actor.patient_phone)
+        if actor.trusted_session and not allowed:
+            raise HTTPException(
+                status_code=403,
+                detail="Patient profile is not linked. Please contact reception.",
+            )
+        if allowed:
+            patient_phone = allowed
     appointment = booking_service.book(
         source,
         role=actor.role,
@@ -141,7 +180,7 @@ def create_appointment(
         day=payload.date,
         start_time=payload.time,
         patient_name=payload.patient_name,
-        patient_phone=payload.patient_phone,
+        patient_phone=patient_phone,
         patient_address=payload.address.model_dump() if payload.address else None,
         reason=payload.reason,
         description=payload.description,
@@ -158,8 +197,10 @@ def patch_appointment(
     actor: Actor = Depends(get_actor),
     source: DataSource = Depends(get_data_source),
 ) -> dict:
-    _require_booking_manager(actor)
     appointment_id = numeric_id(appointment_id, label="Appointment")
+    existing = source.get_appointment(appointment_id)
+    _ensure_visible(actor, existing)
+    _require_appointment_access(actor, existing)
 
     if payload.date or payload.time:
         if not (payload.date and payload.time):
@@ -202,8 +243,10 @@ def cancel_appointment(
     actor: Actor = Depends(get_actor),
     source: DataSource = Depends(get_data_source),
 ) -> dict:
-    _require_booking_manager(actor)
     appointment_id = numeric_id(appointment_id, label="Appointment")
+    existing = source.get_appointment(appointment_id)
+    _ensure_visible(actor, existing)
+    _require_appointment_access(actor, existing)
     return source.cancel_appointment(
         appointment_id, reason=payload.reason, actor=actor.label
     ).to_dict()
@@ -219,10 +262,15 @@ def mark_no_show(
     appointment = source.get_appointment(appointment_id)
     if appointment is None:
         raise HTTPException(status_code=404, detail="Appointment not found.")
-    allowed = actor.is_booking_manager or (
-        actor.role == "doctor"
-        and config.ALLOW_DOCTOR_STATUS_UPDATES
-        and appointment.doctor_id == actor.doctor_id
+    allowed = (
+        actor.is_booking_manager
+        or (
+            actor.role == "doctor"
+            and config.ALLOW_DOCTOR_STATUS_UPDATES
+            and appointment.doctor_id == actor.doctor_id
+        )
+        or _is_unlinked_demo_patient(actor)
+        or _owns_appointment(actor, appointment)
     )
     if not allowed:
         raise HTTPException(status_code=403, detail="Not allowed for this role.")
@@ -239,10 +287,15 @@ def check_in(
     appointment = source.get_appointment(appointment_id)
     if appointment is None:
         raise HTTPException(status_code=404, detail="Appointment not found.")
-    allowed = actor.is_booking_manager or (
-        actor.role == "doctor"
-        and config.ALLOW_DOCTOR_STATUS_UPDATES
-        and appointment.doctor_id == actor.doctor_id
+    allowed = (
+        actor.is_booking_manager
+        or (
+            actor.role == "doctor"
+            and config.ALLOW_DOCTOR_STATUS_UPDATES
+            and appointment.doctor_id == actor.doctor_id
+        )
+        or _is_unlinked_demo_patient(actor)
+        or _owns_appointment(actor, appointment)
     )
     if not allowed:
         raise HTTPException(status_code=403, detail="Not allowed for this role.")

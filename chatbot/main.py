@@ -1,4 +1,7 @@
 
+import base64
+import hashlib
+import hmac
 import os
 
 from env_config import load_app_env
@@ -22,12 +25,67 @@ from patient_memory import get_patient_memory
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 
+
+def _request_role(request: Request) -> str:
+    return request.headers.get("x-role", "").strip().lower()
+
+
+def _is_staff(request: Request) -> bool:
+    return _request_role(request) in ("receptionist", "admin")
+
+
+def _require_staff(request: Request) -> None:
+    if not _is_staff(request):
+        raise HTTPException(status_code=403, detail="Only receptionists and admins can do that.")
+
+
+def _effective_user_id(request: Request, requested: str) -> str:
+    """Map a chatbot user id to the verified portal actor.
+
+    Staff may inspect any patient. Patients can only ever use their own
+    session id, no matter what id the browser sends in the URL or request body.
+    """
+    if _is_staff(request):
+        return requested
+    if _request_role(request) == "patient":
+        actor_id = request.headers.get("x-user-id", "").strip()
+        if not actor_id:
+            raise HTTPException(status_code=403, detail="Patient session is not linked.")
+        return actor_id
+    raise HTTPException(status_code=403, detail="This role cannot use the chatbot.")
+
+
+def _verify_webhook(request: Request, raw_body: bytes, form: dict[str, str] | None) -> bool:
+    """Verify Twilio or Meta signatures before allowing inbound mutations."""
+    if form is not None:
+        token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+        signature = request.headers.get("x-twilio-signature", "").strip()
+        if not token or not signature:
+            return False
+        params = "".join(f"{key}{form[key]}" for key in sorted(form))
+        expected = base64.b64encode(
+            hmac.new(token.encode(), str(request.url).encode() + params.encode(), hashlib.sha1).digest()
+        ).decode()
+        return hmac.compare_digest(signature, expected)
+
+    secret = (
+        os.getenv("META_APP_SECRET", "").strip()
+        or os.getenv("WHATSAPP_APP_SECRET", "").strip()
+    )
+    signature = request.headers.get("x-hub-signature-256", "").strip()
+    if not secret or not signature or not signature.startswith("sha256="):
+        return False
+    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(signature.removeprefix("sha256="), expected)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Explicit schema check at startup (idempotent); DDL uses the direct DSN.
     database.init_db()
     scheduler.start_scheduler()
     yield
+    scheduler.stop_scheduler()
     close_memory()
     # SQLite's legacy backend has no pool to close; Neon does.
     close_pool = getattr(database, "close_pools", None)
@@ -67,19 +125,20 @@ def health_check() -> dict[str, str]:
 
 
 @app.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
+def chat(payload: ChatRequest, request: Request) -> ChatResponse:
+    user_id = _effective_user_id(request, payload.user_id)
 
     config = {
         "configurable": {
-            "thread_id": _thread_id(request.session_id, request.channel),
-            "user_id": request.user_id,
-            "channel": request.channel,
+            "thread_id": _thread_id(payload.session_id, payload.channel),
+            "user_id": user_id,
+            "channel": payload.channel,
         }
     }
 
     try:
         result = graph.invoke(
-            {"messages": [HumanMessage(content=request.message)]},
+            {"messages": [HumanMessage(content=payload.message)]},
             config=config,
         )
 
@@ -111,8 +170,11 @@ class NoShowRequest(BaseModel):
 
 
 @app.post("/appointments/{appointment_id}/no-show")
-def mark_appointment_no_show(appointment_id: int, payload: NoShowRequest = NoShowRequest()) -> dict:
+def mark_appointment_no_show(
+    appointment_id: int, request: Request, payload: NoShowRequest = NoShowRequest()
+) -> dict:
     """Staff endpoint: Marks an appointment as No-Show after the 10-minute grace period, immediately freeing the slot."""
+    _require_staff(request)
     result = database.mark_no_show(appointment_id, reason=payload.reason)
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["error"])
@@ -124,8 +186,11 @@ class CancelRequest(BaseModel):
 
 
 @app.post("/appointments/{appointment_id}/cancel")
-def staff_cancel_appointment(appointment_id: int, payload: CancelRequest = CancelRequest()) -> dict:
+def staff_cancel_appointment(
+    appointment_id: int, request: Request, payload: CancelRequest = CancelRequest()
+) -> dict:
     """Staff endpoint: Cancels an appointment and immediately releases the slot for other patients."""
+    _require_staff(request)
     result = database.cancel_appointment(appointment_id, reason=payload.reason)
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["error"])
@@ -146,14 +211,23 @@ def serve_ui():
 
 
 @app.get("/api/schedule")
-def get_schedule(date: str = None) -> dict:
+def get_schedule(request: Request, date: str = None) -> dict:
     """Returns real-time 14-slot schedule grid for all doctors for the specified date."""
-    return database.get_daily_schedule(date)
+    schedule = database.get_daily_schedule(date)
+    if _request_role(request) == "patient":
+        for doctor in schedule.get("doctors", []):
+            for slot in doctor.get("slots", []):
+                if slot.get("patient_name") or slot.get("patient_phone"):
+                    slot["patient_name"] = "Appointment"
+                    slot["patient_phone"] = ""
+                    slot["notification_status"] = None
+    return schedule
 
 
 @app.get("/api/patient-memory/{user_id}")
-def get_patient_memory_endpoint(user_id: str) -> dict:
+def get_patient_memory_endpoint(user_id: str, request: Request) -> dict:
     """Inspects what long-term memories the agent currently holds for a patient."""
+    user_id = _effective_user_id(request, user_id)
     mem = get_patient_memory(store, user_id)
     return {"user_id": user_id, "memory": mem or {}}
 
@@ -163,11 +237,12 @@ def get_patient_memory_endpoint(user_id: str) -> dict:
 # ==========================================
 
 @app.get("/api/notifications/due")
-def get_due_notifications(date: str | None = None) -> dict[str, Any]:
+def get_due_notifications(request: Request, date: str | None = None) -> dict[str, Any]:
     """Return due reminder/check-in actions with wa.me links (no automated send in link mode).
 
     Computed from schedule data; durable sent/reply state to be stored in Neon later.
     """
+    _require_staff(request)
     schedule = database.get_daily_schedule(date)
     actions = notifications.build_notification_actions(schedule)
     return {
@@ -180,8 +255,9 @@ def get_due_notifications(date: str | None = None) -> dict[str, Any]:
 
 
 @app.get("/api/test-whatsapp")
-def test_whatsapp(phone: str = None) -> dict[str, Any]:
+def test_whatsapp(request: Request, phone: str = None) -> dict[str, Any]:
     """Test WhatsApp integration by sending a test message."""
+    _require_staff(request)
     target_phone = phone or os.getenv("WHATSAPP_TEST_NUMBER", "")
     if not target_phone:
         return {"success": False, "error": "No phone number provided or set in WHATSAPP_TEST_NUMBER."}
@@ -196,15 +272,18 @@ def test_whatsapp(phone: str = None) -> dict[str, Any]:
 async def whatsapp_webhook(request: Request) -> dict[str, Any]:
     """Inbound WhatsApp webhook supporting both Twilio (form-urlencoded) and Meta (JSON)."""
     content_type = request.headers.get("content-type", "")
+    raw_body = await request.body()
     payload: dict[str, Any] = {}
     from_phone = ""
     reply_text = ""
+    form_values: dict[str, str] | None = None
 
     if "application/x-www-form-urlencoded" in content_type:
         form = await request.form()
-        payload = dict(form)
-        from_phone = str(payload.get("From", "")).replace("whatsapp:", "").replace("+", "").strip()
-        reply_text = str(payload.get("Body", "")).strip()
+        form_values = {key: str(value) for key, value in form.items()}
+        payload = dict(form_values)
+        from_phone = payload.get("From", "").replace("whatsapp:", "").replace("+", "").strip()
+        reply_text = payload.get("Body", "").strip()
     else:
         try:
             payload = await request.json()
@@ -213,7 +292,15 @@ async def whatsapp_webhook(request: Request) -> dict[str, Any]:
         if isinstance(payload, dict):
             reply_text = str(payload.get("text") or payload.get("body") or "")
 
+    if not _verify_webhook(request, raw_body, form_values):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature.")
+
     parsed = notifications.parse_inbound_webhook(payload if isinstance(payload, dict) else {})
+    messages = parsed.get("messages") or []
+    if messages:
+        latest = messages[-1]
+        from_phone = from_phone or str(latest.get("from") or "").strip()
+        reply_text = reply_text or str(latest.get("text") or "").strip()
     reply = notifications.interpret_reply(reply_text)
 
     # Find appointment_id from payload, or resolve from phone number (e.g. Twilio)

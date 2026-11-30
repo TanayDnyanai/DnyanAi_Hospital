@@ -99,9 +99,10 @@ ALLOW_DOCTOR_STATUS_UPDATES = _bool(os.getenv("ALLOW_DOCTOR_STATUS_UPDATES"), Tr
 
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
 APP_PORT = _int(os.getenv("APP_PORT"), 8100)
+# Same-origin portal/calendar calls need no CORS. Explicit allowlist only.
 CORS_ORIGINS = [
     origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
     if origin.strip()
 ]
 

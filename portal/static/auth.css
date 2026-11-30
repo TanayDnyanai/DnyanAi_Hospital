@@ -1,0 +1,246 @@
+:root {
+  --bg: #f4f7fb;
+  --navy: #142a4a;
+  --muted: #7b8ca5;
+  --blue: #2196f3;
+  --blue-dark: #1976d2;
+  --border: #dce3ec;
+  --error-bg: #fdecea;
+  --error-text: #c5221f;
+  --font: Inter, Arial, "Segoe UI", Roboto, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--navy);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.auth-card {
+  width: 320px;
+  min-height: 425px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(15, 76, 129, 0.08);
+}
+
+.auth-card.signup {
+  width: 525px;
+  min-height: 625px;
+  padding: 32px;
+}
+
+/* Login: use the real DnyanAi asset when present; this is only a fallback. */
+.login-logo {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.logo-fallback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f57c00;
+  box-shadow: 0 3px 10px rgba(245, 124, 0, 0.25);
+}
+
+.logo-mark svg { width: 25px; height: 25px; }
+
+.logo-name {
+  display: block;
+  color: var(--navy);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  line-height: 1.15;
+}
+
+.logo-tagline {
+  display: block;
+  margin-top: 2px;
+  color: #f57c00;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+}
+
+.company-logo {
+  width: 180px;
+  height: 120px;
+  object-fit: contain;
+  display: block;
+}
+
+/* Signup: small hospital icon in a light-blue rounded square. */
+.signup-logo {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+  border-radius: 14px;
+  background: #eaf4ff;
+  color: var(--blue);
+}
+
+.signup-logo svg { width: 30px; height: 30px; }
+
+.auth-card h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.auth-card .subtitle {
+  margin: 0 0 20px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.auth-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  height: 35px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--navy);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.field select { appearance: auto; }
+
+.field input:focus,
+.field select:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.13);
+}
+
+.field input::placeholder { color: #a9b5c6; }
+
+.primary-btn {
+  width: 100%;
+  height: 38px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--blue);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-btn:hover { background: var(--blue-dark); }
+.primary-btn:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: 2px; }
+
+.error-message {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid #f5b5b0;
+  border-radius: 6px;
+  background: #fdecec;
+  color: #b42318;
+  font-size: 12px;
+  text-align: center;
+}
+
+[hidden] { display: none !important; }
+
+.auth-link {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.auth-link a {
+  color: var(--blue);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.auth-link a:hover { text-decoration: underline; }
+
+.auth-divider {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.patient-login-btn { margin-top: 0; }
+
+@media (max-width: 560px) {
+  body { padding: 14px; }
+
+  .auth-card,
+  .auth-card.signup {
+    width: 100%;
+    max-width: 420px;
+    min-height: auto;
+    padding: 24px 20px;
+  }
+}

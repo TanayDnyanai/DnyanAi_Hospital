@@ -48,6 +48,7 @@ const state = {
   searchHistory: [],
   myLeaves: [],
   integrated: false,
+  roleLocked: false,
   identity: null,
   patientPhone: null,
   authTimer: null,
@@ -75,7 +76,7 @@ async function init() {
   try {
     state.meta = await api.meta();
   } catch (error) {
-    showFatal(`Could not reach the calendar API: ${error.message}`);
+    showFatal("Calendar is temporarily unavailable. Please refresh and try again.");
     return;
   }
 
@@ -106,7 +107,12 @@ async function init() {
     return;
   }
 
-  const role = params.get("role") || localStorage.getItem(STORAGE.role);
+  // `locked=1` means the portal owns identity; ignore the shared role picker
+  // and its remembered value so a doctor cannot switch into another view.
+  state.roleLocked = params.get("locked") === "1";
+  const role =
+    params.get("role") ||
+    (state.roleLocked ? null : localStorage.getItem(STORAGE.role));
   state.role = state.meta.roles.includes(role) ? role : "receptionist";
   state.doctorId = params.get("doctor") || null;
 
@@ -1545,6 +1551,7 @@ function setView(view) {
 }
 
 function setRole(role, doctorId) {
+  if (state.roleLocked) return refresh();
   state.role = role;
   localStorage.setItem(STORAGE.role, role);
 
@@ -1575,9 +1582,10 @@ function syncControls() {
   });
 
   $("roleSelect").value = state.role;
+  const identityLocked = state.integrated || state.roleLocked;
   const rolePicker = $("roleSelect").closest("label");
-  if (rolePicker) rolePicker.hidden = state.integrated;
-  $("doctorSelect").hidden = state.role !== "doctor" || state.integrated;
+  if (rolePicker) rolePicker.hidden = identityLocked;
+  $("doctorSelect").hidden = state.role !== "doctor" || identityLocked;
   if (state.doctorId) $("doctorSelect").value = state.doctorId;
   $("newApptBtn").hidden = !canBook();
 
@@ -1593,6 +1601,7 @@ function writeUrl() {
     return;
   }
   const params = new URLSearchParams();
+  if (state.roleLocked) params.set("locked", "1");
   params.set("view", state.view);
   params.set("date", state.date);
   params.set("role", state.role);
@@ -1733,9 +1742,13 @@ function bindGlobalEvents() {
     node.addEventListener("click", () => setView(node.dataset.view));
   });
 
-  $("roleSelect").addEventListener("change", (event) => setRole(event.target.value));
+  $("roleSelect").addEventListener("change", (event) => {
+    if (state.roleLocked) return;
+    setRole(event.target.value);
+  });
 
   $("doctorSelect").addEventListener("change", (event) => {
+    if (state.roleLocked) return;
     state.doctorId = event.target.value;
     refresh();
   });

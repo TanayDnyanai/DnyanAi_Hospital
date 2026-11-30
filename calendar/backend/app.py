@@ -60,7 +60,7 @@ async def revalidate_static_assets(request: Request, call_next):
     produce confusing "api.<method> is not a function" errors.
     """
     response = await call_next(request)
-    if request.url.path.startswith("/static/"):
+    if "/static/" in request.url.path:
         response.headers["Cache-Control"] = "no-cache"
     return response
 

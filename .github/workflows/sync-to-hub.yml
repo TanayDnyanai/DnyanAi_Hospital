@@ -21,6 +21,15 @@ jobs:
       - uses: huggingface/hub-sync@v0.3.0
         with:
           github_repo_id: ${{ github.repository }}
-          huggingface_repo_id: DnyanAIhelpme/medical-calendar
+          huggingface_repo_id: DnyanAIhelpme/dnyanai-scheduling-appointment
           hf_token: ${{ secrets.HF_TOKEN }}
           space_sdk: docker
+          private: false
+          exclude: |
+            .env
+            .env.*
+            **/.env
+            **/.env.*
+            *.db
+            *.sqlite
+            *.sqlite3

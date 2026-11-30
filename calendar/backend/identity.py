@@ -22,6 +22,7 @@ class Actor:
     username: str | None = None
     medinexa_user_id: str | None = None
     patient_phone: str | None = None
+    trusted_session: bool = False
 
     @property
     def is_staff(self) -> bool:
@@ -29,8 +30,12 @@ class Actor:
 
     @property
     def is_booking_manager(self) -> bool:
-        """Patients and staff can both manage appointments."""
-        return self.role in (*config.STAFF_ROLES, "patient")
+        """Only staff can manage arbitrary appointments."""
+        return self.role in config.STAFF_ROLES
+
+    @property
+    def can_manage_own_appointment(self) -> bool:
+        return self.role == "patient" and bool(self.patient_phone)
 
     @property
     def is_admin(self) -> bool:

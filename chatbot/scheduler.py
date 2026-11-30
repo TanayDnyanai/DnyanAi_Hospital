@@ -20,14 +20,18 @@ except Exception:  # pragma: no cover
 import database
 import notifications
 
+_STARTED = False
+_STOP_EVENT = threading.Event()
+_SCHEDULER = None
+
 
 def _process_due_checkins() -> dict[str, Any]:
     """Process due T+10 check-ins: send check-in message, mark status.
 
     In link mode this only generates links; in api mode it would send via provider.
     """
-    from datetime import datetime
-    now = datetime.now()
+    # Database adapters compare naive clinic-local times.
+    now = notifications.now_in_clinic_tz().replace(tzinfo=None)
     due = database.get_due_checkins(now)
     results = []
     for appt in due:
@@ -48,23 +52,44 @@ def _process_due_checkins() -> dict[str, Any]:
 
 
 def start_scheduler() -> None:
-    """Start the notification scheduler (single-worker)."""
+    """Start the notification scheduler once per process."""
+    global _STARTED, _SCHEDULER
+    if _STARTED:
+        return
+    _STARTED = True
+    _STOP_EVENT.clear()
+
     if _HAS_APSCHEDULER:
-        scheduler = BackgroundScheduler()
-        scheduler.add_job(_process_due_checkins, "interval", minutes=1, id="checkin_job", replace_existing=True)
-        scheduler.start()
+        _SCHEDULER = BackgroundScheduler()
+        _SCHEDULER.add_job(
+            _process_due_checkins,
+            "interval",
+            minutes=1,
+            id="checkin_job",
+            replace_existing=True,
+        )
+        _SCHEDULER.start()
         print("[scheduler] APScheduler started (1-min interval)")
     else:
         def _loop():
-            while True:
+            while not _STOP_EVENT.wait(60):
                 try:
                     _process_due_checkins()
                 except Exception as e:
                     print(f"[scheduler] error: {e}")
-                time.sleep(60)
-        t = threading.Thread(target=_loop, daemon=True)
+        t = threading.Thread(target=_loop, daemon=True, name="dnyanai-checkins")
         t.start()
         print("[scheduler] background thread started (1-min interval)")
+
+
+def stop_scheduler() -> None:
+    """Stop the scheduler cleanly on lifespan shutdown."""
+    global _STARTED, _SCHEDULER
+    _STOP_EVENT.set()
+    if _SCHEDULER is not None:
+        _SCHEDULER.shutdown(wait=False)
+        _SCHEDULER = None
+    _STARTED = False
 
 
 if __name__ == "__main__":

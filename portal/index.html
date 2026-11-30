@@ -7,14 +7,15 @@
   <title>DnyanAI Hospital</title>
   <style>
     :root {
-      --blue: #1a73e8;
+      --blue: #2196f3;
       --line: #dadce0;
-      --text: #202124;
-      --muted: #5f6368;
+      --text: #142a4a;
+      --muted: #7b8ca5;
       --font: "Google Sans", "Segoe UI", Roboto, "Plus Jakarta Sans", system-ui, sans-serif;
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     html, body {
       height: 100%;
@@ -42,6 +43,45 @@
       border-bottom: 1px solid var(--line);
       z-index: 10;
     }
+
+    .user-area {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      min-width: 0;
+    }
+
+    .user-chip {
+      max-width: 190px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: #f4f7fb;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-role {
+      color: var(--blue);
+    }
+
+    .logout-btn {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      cursor: pointer;
+    }
+
+    .logout-btn:hover { color: var(--text); border-color: var(--blue); }
 
     .switch {
       margin: 0 auto;
@@ -93,8 +133,14 @@
     .frames iframe[hidden] { display: none; }
 
     @media (max-width: 600px) {
-      .portal-header { padding: 6px 8px; }
-      .switch { width: 100%; }
+      .portal-header {
+        flex-wrap: wrap;
+        padding: 6px 8px;
+        gap: 6px;
+      }
+      .user-area { order: 1; width: 100%; justify-content: flex-end; }
+      .user-chip { max-width: 65%; }
+      .switch { order: 2; width: 100%; margin: 0; }
       .switch button { flex: 1; padding: 9px 8px; font-size: 13px; }
     }
   </style>
@@ -103,6 +149,11 @@
 <body>
   <div class="portal">
     <header class="portal-header">
+      <div class="user-area" id="userArea" hidden>
+        <span class="user-chip" id="userChip"></span>
+        <button type="button" class="logout-btn" id="logoutBtn">Logout</button>
+      </div>
+
       <div class="switch" id="appSwitch" role="tablist" aria-label="Choose app">
         <button type="button" data-app="calendar" class="active" role="tab" aria-selected="true">📅 Calendar</button>
         <button type="button" data-app="chatbot" role="tab" aria-selected="false">💬 Chatbot</button>
@@ -110,37 +161,153 @@
     </header>
 
     <div class="frames">
-      <iframe id="calendarFrame" src="/calendar/" title="Clinic calendar"></iframe>
+      <iframe id="calendarFrame" src="about:blank" title="Clinic calendar"></iframe>
       <iframe id="chatFrame" src="/chat/" title="Receptionist chatbot" hidden></iframe>
     </div>
   </div>
 
   <script>
-    const calendarFrame = document.getElementById("calendarFrame");
-    const chatFrame = document.getElementById("chatFrame");
-    const buttons = [...document.querySelectorAll("#appSwitch button")];
+    const USER_KEY = "dnyanai.user";
 
-    function selectApp(name) {
-      const isCalendar = name === "calendar";
-      calendarFrame.hidden = !isCalendar;
-      chatFrame.hidden = isCalendar;
+    async function bootstrap() {
+      let user = null;
+      try {
+        const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+        if (response.ok) user = (await response.json()).user;
+      } catch (_) {
+        user = null;
+      }
+
+      if (!user) {
+        localStorage.removeItem(USER_KEY);
+        location.replace("/login/");
+        return;
+      }
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+
+      const calendarFrame = document.getElementById("calendarFrame");
+      const chatFrame = document.getElementById("chatFrame");
+      const buttons = [...document.querySelectorAll("#appSwitch button")];
+      const userArea = document.getElementById("userArea");
+      const userChip = document.getElementById("userChip");
+      const logoutBtn = document.getElementById("logoutBtn");
+
+      const roleKey = String(user.role || "")
+        .trim()
+        .toLowerCase()
+        .replace(/^role_/, "")
+        .replace(/\s+/g, "");
+
+      // Display-only role map; the server verifies the real role from the session cookie.
+      const roleToCalendar = {
+        admin: "admin",
+        doctor: "doctor",
+        receptionist: "receptionist",
+        patient: "patient",
+      };
+      const calendarRole = roleToCalendar[roleKey] || null;
+      const lockRole = roleKey !== "admin";
+
+      // Doctor is deliberately calendar-only; other supported roles can switch.
+      const allowedApps =
+        roleKey === "doctor"
+          ? new Set(["calendar"])
+          : calendarRole
+          ? new Set(["calendar", "chatbot"])
+          : new Set(["chatbot"]);
+      const defaultApp = allowedApps.has("calendar") ? "calendar" : "chatbot";
+
+      const displayName = user.fullName || user.name || user.username || "User";
+      const displayRole = user.role || "Staff";
+      userChip.textContent = `${displayName} · `;
+      const roleSpan = document.createElement("span");
+      roleSpan.className = "user-role";
+      roleSpan.textContent = displayRole;
+      userChip.appendChild(roleSpan);
+      userArea.hidden = false;
+
       buttons.forEach((button) => {
-        const active = button.dataset.app === name;
-        button.classList.toggle("active", active);
-        button.setAttribute("aria-selected", String(active));
+        button.hidden = !allowedApps.has(button.dataset.app);
       });
-      history.replaceState(null, "", `#${name}`);
+
+      async function configureCalendarFrame() {
+        if (!calendarRole) {
+          calendarFrame.src = "about:blank";
+          return;
+        }
+
+        let doctorId = "";
+        if (calendarRole === "doctor") {
+          try {
+            const response = await fetch("/calendar/api/meta");
+            const meta = await response.json();
+            const identityKeys = [
+              user.doctorId,
+              user.userId,
+              user.fullName,
+              user.name,
+              user.username,
+              user.email,
+            ]
+              .map((value) => String(value || "").trim().toLowerCase())
+              .filter(Boolean);
+
+            const match = (meta.doctors || []).find((doctor) =>
+              [doctor.id, doctor.full_name].some((value) =>
+                identityKeys.includes(String(value || "").trim().toLowerCase())
+              )
+            );
+            doctorId = match?.id || meta.doctors?.[0]?.id || "";
+          } catch (_) {
+            doctorId = "";
+          }
+        }
+
+        const params = new URLSearchParams({ role: calendarRole });
+        // Admin keeps every view; everyone else is locked to their own view.
+        if (lockRole) params.set("locked", "1");
+        if (doctorId) params.set("doctor", String(doctorId));
+        calendarFrame.src = `/calendar/?${params.toString()}`;
+      }
+
+      logoutBtn.addEventListener("click", async () => {
+        try {
+          await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+        } catch (_) {
+          // Clearing the local display cache is enough to leave the portal.
+        }
+        localStorage.removeItem(USER_KEY);
+        location.replace("/login/");
+      });
+
+      function selectApp(name) {
+        const target = allowedApps.has(name) ? name : defaultApp;
+        const isCalendar = target === "calendar";
+        calendarFrame.hidden = !isCalendar;
+        chatFrame.hidden = isCalendar;
+        buttons.forEach((button) => {
+          const active = button.dataset.app === target;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-selected", String(active));
+        });
+        history.replaceState(null, "", `#${target}`);
+      }
+
+      buttons.forEach((button) => {
+        button.addEventListener("click", () => selectApp(button.dataset.app));
+      });
+
+      window.addEventListener("hashchange", () => {
+        const requested = location.hash === "#chatbot" ? "chatbot" : defaultApp;
+        selectApp(requested);
+      });
+
+      const requested = location.hash === "#chatbot" ? "chatbot" : defaultApp;
+      selectApp(requested);
+      configureCalendarFrame();
     }
 
-    buttons.forEach((button) => {
-      button.addEventListener("click", () => selectApp(button.dataset.app));
-    });
-
-    window.addEventListener("hashchange", () => {
-      selectApp(location.hash === "#chatbot" ? "chatbot" : "calendar");
-    });
-
-    selectApp(location.hash === "#chatbot" ? "chatbot" : "calendar");
+    bootstrap();
   </script>
 </body>
 

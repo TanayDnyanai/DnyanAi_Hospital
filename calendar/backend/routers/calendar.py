@@ -71,6 +71,8 @@ def get_calendar(
         doctor_id=_parse_doctor_filter(doctor_id),
         role=actor.role,
         actor_doctor_id=actor.doctor_id,
+        actor_patient_phone=actor.patient_phone,
+        trusted_session=actor.trusted_session,
         statuses=_parse_statuses(status),
     )
 
@@ -88,6 +90,8 @@ def get_day_grid(
         doctor_id=_parse_doctor_filter(doctor_id),
         role=actor.role,
         actor_doctor_id=actor.doctor_id,
+        actor_patient_phone=actor.patient_phone,
+        trusted_session=actor.trusted_session,
     )
 
 
@@ -113,4 +117,6 @@ def get_stats(
         doctor_id=_parse_doctor_filter(doctor_id),
         role=actor.role,
         actor_doctor_id=actor.doctor_id,
+        actor_patient_phone=actor.patient_phone,
+        trusted_session=actor.trusted_session,
     )

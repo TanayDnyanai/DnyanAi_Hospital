@@ -2,11 +2,13 @@
 .gitignore
 .env
 .env.*
-!.env.example
-*.db
-*.sqlite
-*.sqlite3
-__pycache__/
+**/.env
+**/.env.*
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/__pycache__/
+!**/.env.example
 *.py[cod]
 .venv/
 venv/
@@ -14,6 +16,6 @@ node_modules/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-tests/
+**/tests/
 *.log
 .neon/

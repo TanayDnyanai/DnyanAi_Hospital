@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create Account · DnyanAI Hospital</title>
+  <link rel="stylesheet" href="/portal-static/auth.css">
+</head>
+<body>
+  <main class="auth-card signup">
+    <div class="signup-logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"
+        stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 9v15"></path>
+        <path d="M5 17h20v7"></path>
+        <path d="M25 17v7"></path>
+        <path d="M8 13h7a3 3 0 0 1 3 3v1H8v-4Z"></path>
+      </svg>
+    </div>
+
+    <h1>Create Account</h1>
+    <p class="subtitle">Hospital Management System</p>
+
+    <div class="error-message" id="signupError" hidden></div>
+
+    <form class="auth-form" id="signupForm" novalidate>
+      <div class="field">
+        <label for="fullName">Full Name</label>
+        <input id="fullName" name="fullName" type="text" placeholder="Enter full name" autocomplete="name" required>
+      </div>
+
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" placeholder="Enter username" autocomplete="username" required>
+      </div>
+
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" placeholder="Enter email" autocomplete="email" required>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" placeholder="Enter password" autocomplete="new-password" required>
+      </div>
+
+      <div class="field">
+        <label for="role">Role</label>
+        <select id="role" name="role" required>
+          <option value="" disabled selected>Select Role</option>
+          <option value="Doctor">Doctor</option>
+          <option value="Patient">Patient</option>
+          <option value="Receptionist">Receptionist</option>
+          <option value="Admin">Admin</option>
+        </select>
+      </div>
+
+      <button class="primary-btn" type="submit">Create Account</button>
+    </form>
+
+    <p class="auth-link">Already have an account? <a href="/login/">Login</a></p>
+  </main>
+
+  <script>
+    const USER_KEY = "dnyanai.user";
+
+    const errorBox = document.getElementById("signupError");
+    const signupForm = document.getElementById("signupForm");
+    const submitButton = signupForm.querySelector("button[type='submit']");
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+    }
+
+    function setBusy(button, busy, text) {
+      if (busy) {
+        button.dataset.label = button.textContent.trim();
+        button.textContent = text;
+        button.disabled = true;
+      } else {
+        button.textContent = button.dataset.label || button.textContent;
+        button.disabled = false;
+      }
+    }
+
+    async function postJSON(path, body) {
+      let response;
+      try {
+        response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } catch (_) {
+        throw new Error("Unable to reach the server. Please try again.");
+      }
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.detail || "Could not create the account. Please try again.");
+      }
+      return payload;
+    }
+
+    signupForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      errorBox.hidden = true;
+
+      const payload = {
+        fullName: document.getElementById("fullName").value.trim(),
+        username: document.getElementById("username").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        password: document.getElementById("password").value,
+        role: document.getElementById("role").value,
+      };
+
+      if (!payload.fullName || !payload.username || !payload.email || !payload.password || !payload.role) {
+        showError("All fields are required.");
+        return;
+      }
+
+      setBusy(submitButton, true, "Please wait...");
+      try {
+        const result = await postJSON("/api/auth/signup", payload);
+        localStorage.setItem(USER_KEY, JSON.stringify(result.user));
+        location.replace("/");
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setBusy(submitButton, false);
+      }
+    });
+  </script>
+</body>
+</html>

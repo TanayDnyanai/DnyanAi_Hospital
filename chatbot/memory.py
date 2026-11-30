@@ -47,8 +47,11 @@ def _pool() -> Any:
             },
             min_size=1,
             max_size=8,
-            timeout=10,
+            timeout=15,
             open=True,
+            # Neon may close idle connections; validate on checkout so a stale
+            # one never reaches LangGraph as a random 500.
+            check=ConnectionPool.check_connection,
         )
     return _POOL
 

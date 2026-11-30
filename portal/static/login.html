@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login · DnyanAI Hospital</title>
+  <link rel="stylesheet" href="/portal-static/auth.css">
+</head>
+<body>
+  <script>
+    // Already signed in locally: skip the demo login screen.
+    try {
+      if (localStorage.getItem("dnyanai.user")) location.replace("/");
+    } catch (_) {}
+
+    // Swap in the original logo automatically if it is added later.
+    const companyLogo = document.getElementById("companyLogo");
+    const logoFallback = document.getElementById("logoFallback");
+    const logoProbe = new Image();
+    logoProbe.onload = () => {
+      companyLogo.src = logoProbe.src;
+      companyLogo.hidden = false;
+      logoFallback.hidden = true;
+    };
+    logoProbe.src = "/portal-static/company-logo.PNG";
+  </script>
+
+  <main class="auth-card">
+    <div class="login-logo" id="loginLogo">
+      <div class="logo-fallback" id="logoFallback">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.4"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 9v15"></path>
+            <path d="M5 17h20v7"></path>
+            <path d="M25 17v7"></path>
+            <path d="M8 13h7a3 3 0 0 1 3 3v1H8v-4Z"></path>
+          </svg>
+        </span>
+        <span>
+          <span class="logo-name">DnyanAi</span>
+          <span class="logo-tagline" id="logoTagline" hidden></span>
+        </span>
+      </div>
+      <img class="company-logo" id="companyLogo" alt="DnyanAi" hidden>
+    </div>
+
+    <h1>Hospital Management System</h1>
+    <p class="subtitle">Login to continue</p>
+
+    <div class="error-message" id="loginError" hidden></div>
+
+    <form class="auth-form" id="loginForm" novalidate>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" placeholder="Enter username" autocomplete="username" required>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" placeholder="Enter password" autocomplete="current-password" required>
+      </div>
+
+      <button class="primary-btn" type="submit">Login</button>
+    </form>
+
+    <p class="auth-link"><a href="/signup/">Create New Account</a></p>
+
+    <div class="auth-divider" aria-hidden="true">OR</div>
+
+    <button type="button" class="primary-btn patient-login-btn" id="patientLoginBtn">
+      Login as Patient
+    </button>
+  </main>
+
+  <script>
+    const USER_KEY = "dnyanai.user";
+
+    const errorBox = document.getElementById("loginError");
+    const loginForm = document.getElementById("loginForm");
+    const loginButton = loginForm.querySelector("button[type='submit']");
+    const patientButton = document.getElementById("patientLoginBtn");
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+    }
+
+    function setBusy(button, busy, text) {
+      if (busy) {
+        button.dataset.label = button.textContent.trim();
+        button.textContent = text;
+        button.disabled = true;
+      } else {
+        button.textContent = button.dataset.label || button.textContent;
+        button.disabled = false;
+      }
+    }
+
+    async function postJSON(path, body) {
+      let response;
+      try {
+        response = await fetch(path, {
+          method: "POST",
+          headers: body ? { "Content-Type": "application/json" } : {},
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch (_) {
+        throw new Error("Unable to reach the server. Please try again.");
+      }
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.detail || "Login failed. Please try again.");
+      }
+      return payload;
+    }
+
+    function finishLogin(payload) {
+      localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
+      location.replace("/");
+    }
+
+    loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      errorBox.hidden = true;
+
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+
+      if (!username || !password) {
+        showError("Username and password are required.");
+        return;
+      }
+
+      setBusy(loginButton, true, "Please wait...");
+      try {
+        const payload = await postJSON("/api/auth/login", { username, password });
+        finishLogin(payload);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setBusy(loginButton, false);
+      }
+    });
+
+    patientButton.addEventListener("click", async () => {
+      errorBox.hidden = true;
+      setBusy(patientButton, true, "Please wait...");
+      try {
+        const payload = await postJSON("/api/auth/patient");
+        finishLogin(payload);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setBusy(patientButton, false);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -20,6 +20,8 @@ def get_actor(
     x_role: str | None = Header(default=None),
     x_doctor_id: str | None = Header(default=None),
     x_actor_name: str | None = Header(default=None),
+    x_patient_phone: str | None = Header(default=None),
+    x_portal_session: str | None = Header(default=None),
 ) -> Actor:
     if config.AUTH_MODE == "jwt":
         return auth.actor_from_token(auth.bearer_token(authorization))
@@ -39,6 +41,8 @@ def get_actor(
         role=role,
         doctor_id=x_doctor_id if role == "doctor" else None,
         name=(x_actor_name or "").strip(),
+        patient_phone=(x_patient_phone or "").strip() or None,
+        trusted_session=(x_portal_session or "").strip().lower() in {"1", "true", "yes"},
     )
 
 

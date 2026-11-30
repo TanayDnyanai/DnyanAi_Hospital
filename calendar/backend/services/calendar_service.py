@@ -70,6 +70,26 @@ def _available_count(
     return total
 
 
+def _digits(value: str | None) -> str:
+    return "".join(char for char in str(value or "") if char.isdigit())
+
+
+def _scope_patient_events(
+    events: list,
+    role: str,
+    actor_patient_phone: str | None,
+    trusted_session: bool = False,
+) -> list:
+    if role != "patient":
+        return events
+    allowed = _digits(actor_patient_phone)
+    if not allowed:
+        # A portal-authenticated patient without a linked profile sees nothing;
+        # only the legacy header-only demo actor keeps unscoped behaviour.
+        return [] if trusted_session else events
+    return [event for event in events if _digits(event.patient_phone) == allowed]
+
+
 def get_calendar(
     source: DataSource,
     *,
@@ -78,6 +98,8 @@ def get_calendar(
     doctor_id: str | None = None,
     role: str = "patient",
     actor_doctor_id: str | None = None,
+    actor_patient_phone: str | None = None,
+    trusted_session: bool = False,
     statuses: set[AppointmentStatus] | None = None,
 ) -> dict:
     doctor_id = resolve_doctor_filter(role, actor_doctor_id, doctor_id)
@@ -85,7 +107,12 @@ def get_calendar(
     if doctor_id:
         doctors = [doctor for doctor in doctors if doctor.id == doctor_id]
 
-    events = source.list_events(start, end, doctor_id)
+    events = _scope_patient_events(
+        source.list_events(start, end, doctor_id),
+        role,
+        actor_patient_phone,
+        trusted_session,
+    )
     if statuses:
         events = [event for event in events if event.status in statuses]
     holidays = source.list_holidays(start, end)
@@ -94,7 +121,9 @@ def get_calendar(
     for event in events:
         by_day[event.start.date()].append(event)
 
-    redact = False  # patients have the same access as receptionists
+    redact = role == "patient" and bool(
+        _digits(actor_patient_phone) or trusted_session
+    )
     current = today()
 
     days: list[dict] = []
@@ -158,10 +187,21 @@ def get_day(
     doctor_id: str | None = None,
     role: str = "patient",
     actor_doctor_id: str | None = None,
+    actor_patient_phone: str | None = None,
+    trusted_session: bool = False,
 ) -> dict:
     doctor_id = resolve_doctor_filter(role, actor_doctor_id, doctor_id)
     grid = source.get_day_grid(day, doctor_id)
-    redact = False  # patients have the same access as receptionists
+    allowed = _digits(actor_patient_phone)
+    if role == "patient" and (allowed or trusted_session):
+        for doctor_block in grid["doctors"]:
+            for slot in doctor_block["slots"]:
+                appointment = slot.get("appointment")
+                if appointment and _digits(appointment.get("patient_phone")) != allowed:
+                    slot["appointment"] = None
+    redact = role == "patient" and bool(
+        _digits(actor_patient_phone) or trusted_session
+    )
     if redact:
         for doctor_block in grid["doctors"]:
             for slot in doctor_block["slots"]:
@@ -189,6 +229,8 @@ def get_stats(
     doctor_id: str | None = None,
     role: str = "patient",
     actor_doctor_id: str | None = None,
+    actor_patient_phone: str | None = None,
+    trusted_session: bool = False,
 ) -> dict:
     doctor_id = resolve_doctor_filter(role, actor_doctor_id, doctor_id)
     doctors = source.get_doctors()
@@ -197,7 +239,12 @@ def get_stats(
 
     events = [
         event
-        for event in source.list_events(start, end, doctor_id)
+        for event in _scope_patient_events(
+            source.list_events(start, end, doctor_id),
+            role,
+            actor_patient_phone,
+            trusted_session,
+        )
         if event.is_active
     ]
     holidays = source.list_holidays(start, end)
