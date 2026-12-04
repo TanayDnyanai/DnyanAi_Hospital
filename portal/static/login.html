@@ -71,6 +71,30 @@
   <script>
     const USER_KEY = "dnyanai.user";
 
+    // Hugging Face can embed the Space in an iframe on huggingface.co. Some
+    // browsers block the session cookie in that cross-site context, so make it
+    // obvious how to open the app directly and sign in reliably.
+    (function showEmbedNotice() {
+      if (window.top === window.self) return;
+      const notice = document.createElement("div");
+      notice.setAttribute("role", "note");
+      Object.assign(notice.style, {
+        background: "#fff7ed",
+        color: "#9a3412",
+        border: "1px solid #fed7aa",
+        borderRadius: "10px",
+        padding: "10px 12px",
+        margin: "0 0 12px",
+        font: "500 13px/1.4 system-ui, sans-serif",
+      });
+      notice.innerHTML =
+        'Viewing inside the Hugging Face page. If login fails, ' +
+        '<a href="' + location.href + '" target="_top" rel="noopener" ' +
+        'style="color:#9a3412;text-decoration:underline;font-weight:700">' +
+        "open the app in its own tab</a>.";
+      document.body.prepend(notice);
+    })();
+
     const errorBox = document.getElementById("loginError");
     const loginForm = document.getElementById("loginForm");
     const loginButton = loginForm.querySelector("button[type='submit']");
@@ -116,7 +140,11 @@
       localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
       const check = await fetch("/api/auth/me", { credentials: "same-origin" });
       if (!check.ok) {
-        throw new Error("Session was not saved. Please try again.");
+        throw new Error(
+          window.top !== window.self
+            ? "Session was not saved because this page is embedded. Open the app in its own tab and try again."
+            : "Session was not saved. Please try again."
+        );
       }
       location.replace("/");
     }

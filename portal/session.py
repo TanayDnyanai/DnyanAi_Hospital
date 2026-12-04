@@ -157,6 +157,17 @@ def session_from_scope(scope: dict[str, Any]) -> Session | None:
     return decode_session(morsel.value) if morsel else None
 
 
+def _cookie_samesite(secure: bool) -> str:
+    """Use SameSite=None on HTTPS so the cookie survives a third-party iframe.
+
+    Hugging Face (and other hosts) can embed the Space in an iframe on a
+    different site. A SameSite=Lax cookie is not sent from that cross-site
+    iframe, which makes login/signup look broken even though the session was
+    created. SameSite=None requires Secure, so plain-HTTP dev keeps Lax.
+    """
+    return "none" if secure else "lax"
+
+
 def attach_session(response: Any, session: Session, *, secure: bool) -> Any:
     response.set_cookie(
         COOKIE_NAME,
@@ -164,14 +175,20 @@ def attach_session(response: Any, session: Session, *, secure: bool) -> Any:
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
         secure=secure,
-        samesite="lax",
+        samesite=_cookie_samesite(secure),
         path="/",
     )
     return response
 
 
 def clear_session(response: Any, *, secure: bool) -> Any:
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=secure, samesite="lax")
+    response.delete_cookie(
+        COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=secure,
+        samesite=_cookie_samesite(secure),
+    )
     return response
 
 
